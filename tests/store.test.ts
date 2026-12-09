@@ -50,3 +50,31 @@ test("failed atomic replacement leaves the original file and in-memory profile i
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+test("layout saves leave no backups while configuration saves still back up the prior file", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-backups-"));
+  try {
+    const store = new Store(dir);
+    await store.init();
+    const backups = () => fs.readdir(path.join(dir, "backups"));
+    for (let x = 0; x < 25; x++)
+      await store.saveLayout({
+        ...store.layout,
+        viewport: { x, y: 0, zoom: 1 },
+      });
+    expect(await backups()).toEqual([]);
+    const prior = await fs.readFile(path.join(dir, "workspace.json"), "utf8");
+    await store.save(
+      { ...store.workspace, setupComplete: true },
+      await store.revision(),
+    );
+    const saved = (await backups()).filter((f) =>
+      f.startsWith("workspace.json."),
+    );
+    expect(saved).toHaveLength(1);
+    expect(await fs.readFile(path.join(dir, "backups", saved[0]), "utf8")).toBe(
+      prior,
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
