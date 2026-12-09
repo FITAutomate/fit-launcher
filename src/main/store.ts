@@ -93,13 +93,22 @@ export class Store {
     );
     return createHash("sha256").update(Buffer.concat(parts)).digest("hex");
   }
-  private async write(file: string, data: unknown) {
+  private async write(
+    file: string,
+    data: unknown,
+    { backup }: { backup: boolean } = { backup: true },
+  ) {
     const location = path.join(this.dir, file),
       temp = location + "." + randomUUID() + ".tmp";
     const text = file.endsWith(".yaml")
       ? YAML.stringify(data)
       : JSON.stringify(data, null, 2) + "\n";
     await fs.writeFile(temp, text, "utf8");
+    if (backup) await this.backup(location, file);
+    await fs.rename(temp, location);
+    if (file !== "layout.json") this.loadedRevision = await this.revision();
+  }
+  private async backup(location: string, file: string) {
     try {
       await fs.copyFile(
         location,
@@ -112,8 +121,6 @@ export class Store {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
-    await fs.rename(temp, location);
-    if (file !== "layout.json") this.loadedRevision = await this.revision();
   }
   private serialize<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.queue.then(fn);
@@ -144,7 +151,9 @@ export class Store {
       for (const id of Object.keys(next.positions))
         if (!this.workspace.launches.some((l) => l.id === id))
           delete next.positions[id];
-      await this.write("layout.json", next);
+      // Layout is view state saved on every drag, pan, zoom and resize; its
+      // backups ride along with configuration saves and imports instead.
+      await this.write("layout.json", next, { backup: false });
       this.layout = next;
     });
   }

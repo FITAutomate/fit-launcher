@@ -50,3 +50,43 @@ test("failed atomic replacement leaves the original file and in-memory profile i
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+test("layout saves leave no backups while configuration saves still back up the prior file", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-backups-"));
+  try {
+    const store = new Store(dir);
+    await store.init();
+    const backups = () => fs.readdir(path.join(dir, "backups"));
+    for (let x = 0; x < 25; x++)
+      await store.saveLayout({
+        ...store.layout,
+        viewport: { x, y: 0, zoom: 1 },
+      });
+    expect(await backups()).toEqual([]);
+    const prior = await fs.readFile(path.join(dir, "workspace.json"), "utf8");
+    await store.save(
+      { ...store.workspace, setupComplete: true },
+      await store.revision(),
+    );
+    const saved = (await backups()).filter((f) =>
+      f.startsWith("workspace.json."),
+    );
+    expect(saved).toHaveLength(1);
+    expect(await fs.readFile(path.join(dir, "backups", saved[0]), "utf8")).toBe(
+      prior,
+    );
+    const priorRegistry = await fs.readFile(
+      path.join(dir, "registry.yaml"),
+      "utf8",
+    );
+    await store.saveRegistry(store.registry, await store.revision());
+    const registryBackups = (await backups()).filter((f) =>
+      f.startsWith("registry.yaml."),
+    );
+    expect(registryBackups).toHaveLength(1);
+    expect(
+      await fs.readFile(path.join(dir, "backups", registryBackups[0]), "utf8"),
+    ).toBe(priorRegistry);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
