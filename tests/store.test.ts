@@ -74,6 +74,18 @@ test("layout saves leave no backups while configuration saves still back up the 
     expect(await fs.readFile(path.join(dir, "backups", saved[0]), "utf8")).toBe(
       prior,
     );
+    const priorRegistry = await fs.readFile(
+      path.join(dir, "registry.yaml"),
+      "utf8",
+    );
+    await store.saveRegistry(store.registry, await store.revision());
+    const registryBackups = (await backups()).filter((f) =>
+      f.startsWith("registry.yaml."),
+    );
+    expect(registryBackups).toHaveLength(1);
+    expect(
+      await fs.readFile(path.join(dir, "backups", registryBackups[0]), "utf8"),
+    ).toBe(priorRegistry);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
