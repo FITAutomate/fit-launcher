@@ -25,6 +25,22 @@ export function githubUrl(remote: string): string {
     "https://github.com/" + parts[0] + "/" + parts[1].replace(/\.git$/, "")
   );
 }
+/**
+ * A link a person pasted: only an https link to a project on github.com, with
+ * no user name or password in it. "" when it is not one.
+ */
+export function pastedProjectLink(input: string): string {
+  const value = input.trim();
+  if (!/^https:\/\//i.test(value)) return "";
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return "";
+  } catch {
+    return "";
+  }
+  const link = githubUrl(value);
+  return /[^.]/.test(link.slice(link.lastIndexOf("/") + 1)) ? link : "";
+}
 export async function gitRemote(folder: string): Promise<string> {
   try {
     const marker = path.join(folder, ".git");
@@ -73,21 +89,25 @@ const ignored = new Set([
   "$recycle.bin",
   "system volume information",
 ]);
+/** Each Launch card's folder, compared without case, with the card's ID. */
+export function launchedFolders(workspace: Workspace): Map<string, string> {
+  return new Map(
+    workspace.launches.map((x) => {
+      try {
+        return [resolveLaunch(workspace, x).toLowerCase(), x.id];
+      } catch {
+        return ["", x.id];
+      }
+    }),
+  );
+}
 export async function discover(
   workspace: Workspace,
   signal: AbortSignal,
 ): Promise<Discovery[]> {
   const found: Discovery[] = [];
   const seen = new Set<string>();
-  const mapped = new Set(
-    workspace.launches.map((x) => {
-      try {
-        return resolveLaunch(workspace, x).toLowerCase();
-      } catch {
-        return "";
-      }
-    }),
-  );
+  const mapped = launchedFolders(workspace);
   let visited = 0;
   for (const root of workspace.roots) {
     async function walk(folder: string, depth: number): Promise<void> {
