@@ -988,3 +988,64 @@ summary {
 .theme-switcher select {
   padding: 8px 10px;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.guide-steps li {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid light-dark(#cdd7e7, #344259);
+  border-radius: 9px;
+}
+.guide-steps li.current {
+  border-color: light-dark(#486cac, #6588c9);
+  background: light-dark(#f3f6fc, #1d2b42);
+}
+.guide-steps li .guide-actions {
+  justify-content: flex-start;
+}
+.guide-step-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.guide-step-head h3 {
+  font-size: 15px;
+}
+.guide-status {
+  font-size: 12px;
+  color: light-dark(#52627a, #96a6bf);
+}
+.guide-found {
+  overflow-wrap: anywhere;
+}
+.guide-steps pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.guide-steps progress {
+  flex: 1;
+  min-width: 120px;
+}

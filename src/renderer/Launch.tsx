@@ -29,6 +29,7 @@ import {
 type BoardProps = Common & {
   query: string;
   edit: (entry?: Launch) => void;
+  onGuide: () => void;
   commitLayout: (layout: Layout) => void;
 };
 type CardData = {
@@ -238,9 +239,12 @@ function Board(props: BoardProps) {
     return (
       <Empty title="Your projects, one home">
         <p>Add a shortcut or discover repositories in your scan roots.</p>
-        <button className="primary" onClick={() => edit()}>
-          Add your first shortcut
-        </button>
+        <div className="guide-actions">
+          <button className="primary" onClick={() => edit()}>
+            Add your first shortcut
+          </button>
+          <button onClick={props.onGuide}>Get a project from GitHub</button>
+        </div>
       </Empty>
     );
   return (
