@@ -62,6 +62,22 @@ test("Help opens in place beside each setting, even on a closed section, and cha
     const scanRoot = page.locator(".root-row").nth(0).getByLabel("Scan root");
     await scanRoot.fill(edited);
 
+    // The Depth note opens under the whole first row: its Remove stays beside its path.
+    const first = page.locator(".root-row").nth(0);
+    await help(page, "Depth").click();
+    const depthNote = first.locator(".help-note");
+    await expect(depthNote).toBeVisible();
+    const pathBox = (await scanRoot.boundingBox())!;
+    const removeBox = (await first
+      .getByRole("button", { name: "Remove", exact: true })
+      .boundingBox())!;
+    const noteBox = (await depthNote.boundingBox())!;
+    expect(removeBox.y).toBeLessThan(pathBox.y + pathBox.height);
+    expect(removeBox.y + removeBox.height).toBeGreaterThan(pathBox.y);
+    expect(noteBox.y).toBeGreaterThanOrEqual(pathBox.y + pathBox.height);
+    await help(page, "Depth").click();
+    await expect(depthNote).toBeHidden();
+
     // Closed section, by mouse: the note shows and the section stays closed.
     const local = section(page, "Local registry");
     await expect(local).toHaveAttribute("aria-expanded", "false");

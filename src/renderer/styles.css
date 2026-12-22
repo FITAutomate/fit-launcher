@@ -884,6 +884,10 @@ summary {
 .root-row > input {
   flex: 1;
 }
+/* The Depth note opens below the whole first row, after its Remove button. */
+.root-row > .help-note {
+  order: 1;
+}
 .root-row label {
   display: flex;
   align-items: center;
