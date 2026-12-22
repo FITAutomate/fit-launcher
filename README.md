@@ -9,19 +9,25 @@ A portable Windows home for quick repository tasks. Keep Launcher open, jump int
 3. Open **`FIT Launcher/app/FIT Launcher.exe`**.
 4. Choose directories in the welcome screen. Open **Discovered**, then add projects to **Launch**. Ordinary folders can be bookmarked with **Add shortcut**.
 
-Windows x64 only. Node, npm, Git, an app installer and administrator installation are not required to run the ZIP. The preview is **unsigned**. Windows may show a reputation warning, and managed devices may block it; follow your organization's policy. Test evidence is from Windows 11 x64 and Windows CI, not a pristine Windows VM. See [validation](docs/validation.md).
+Windows x64 only. Node, npm, an app installer and administrator installation are not required to run the ZIP. Git is needed only for the **Get a project from GitHub** guide. The preview is **unsigned**. Windows may show a reputation warning, and managed devices may block it; follow your organization's policy. Test evidence is from Windows 11 x64 and Windows CI, not a pristine Windows VM. See [validation](docs/validation.md).
 
 ## Try it as a new user on another PC
 
 Copy the portable ZIP to the laptop and extract the whole `FIT Launcher` folder into a writable location, such as Documents. Run `app/FIT Launcher.exe`; the welcome wizard creates a new empty `data` folder. Choose directories that exist on that laptop. Do not copy the desktop installation's `data` folder or import its profile for this test.
 
-Published release assets contain the code from their tag. To test newer work before a release, use the clean ZIP under `out/` from a tested build, rather than zipping an existing installation containing personal data. No registry, shell profile, Node or Git installation is required for a first run.
+Published release assets contain the code from their tag. To test newer work before a release, use the clean ZIP under `out/` from a tested build, rather than zipping an existing installation containing personal data. No registry, shell profile or Node installation is required for a first run, and Git only for the guide below.
 
 ## Three views
 
 - **Launch:** drag card headers to reorder an ordered grid; other cards move aside. Auto arrange fills the window with readable cards; scroll vertically to browse the remaining rows. Fit all zooms out to an overview without changing the order. Reset layout restores group/name order. Resize the window to change the number of columns. Clear search before rearranging. Card actions open Explorer, an editor, a terminal or the repository page in your default browser. Edit/Repair changes the target; Remove only removes the shortcut.
 - **Discovered:** a searchable grid grouped by scan directory, defaulting to Git repositories. Uncheck Git repos only to include other project folders. Scanning stops at the first repository root, including a worktree, and does not list its subprojects separately. Ordinary container folders are traversed up to the configured depth, without running scripts or requiring Git.
 - **Ports:** live Windows TCP listeners alongside your expected assignments. The left panel has lookup, ranges and system listeners; the right has drift when present and assignments with listening apps first. “Listening” does not mean healthy or HTTP.
+
+## Get a project from GitHub
+
+New to GitHub? Press **Get a project from GitHub** in the sidebar, on the empty Launch view or in the welcome screen. The guide checks that [Git for Windows](https://git-scm.com/downloads/win) is installed (install it, then press Check again; no restart needed), checks the GitHub link you paste, and shows the full path of the new folder before it downloads. At the end the project folder is on your computer and has a card on Launch. Git is needed for this guide only; the rest of Launcher works without it.
+
+A public project needs no sign-in. For a private project, **Sign in to GitHub** opens the sign-in that comes with Git for Windows (Git Credential Manager) in your browser. Git keeps the result; Launcher never asks for, sees or stores a password or token, and does not change your Git settings. Launcher never writes into a folder that already exists, and Cancel removes only the unfinished folder. Nothing in the project runs: no install, build, scripts or submodules.
 
 Card headings use the folder name when an imported title is just its jump command. Edit the Name to describe its purpose. The jump command appears separately in blue beside the availability dot.
 
