@@ -140,7 +140,7 @@ export default function ProjectGuide({
         setProject(r.project);
         return advance(
           3,
-          `Step 2 done: GitHub found ${r.project}. Step 3 is not needed: the project is public.`,
+          `Step 2 done: GitHub found ${r.project}. Step 3 is not needed: Git can already reach the project.`,
         );
       }
       if (r.kind === "no-git") {
@@ -180,7 +180,8 @@ export default function ProjectGuide({
         });
       if (r.kind !== "folder-exists" || !("target" in r)) return setProblem(r);
       setPlace({ target: r.target, exists: true, sameProject: r.sameProject });
-      setProblem(r);
+      // The same project already there is a choice to offer, not a failure.
+      if (!r.sameProject) setProblem(r);
     });
   async function finished(r: GuideReady, done: string) {
     if (!r.ok) return setProblem(r);
@@ -231,13 +232,17 @@ export default function ProjectGuide({
           : "",
     current > 1 && project ? `GitHub found ${project}.` : "",
     current > 2 && signIn === "not-needed"
-      ? "Not needed — this project is public."
+      ? "Not needed — Git can already reach this project."
       : current > 2 && signIn === "done"
         ? "You are signed in."
         : "",
-    place && current >= 3
-      ? `The project will be saved in: ${place.target}`
-      : "",
+    !place || current < 3
+      ? ""
+      : place.sameProject
+        ? `This project is already in ${place.target}. Use this folder, or choose another place.`
+        : place.exists
+          ? `A folder is already at ${place.target}.`
+          : `The project will be saved in: ${place.target}`,
     current === 4 && busy
       ? "Downloading…"
       : ready
@@ -252,6 +257,8 @@ export default function ProjectGuide({
       : "",
   ];
   function status(i: number) {
+    // Choosing the project is done only once GitHub has answered for it.
+    if (i === 1 && current > 1 && !project) return "Problem";
     if (i < current || (i === 5 && ready))
       return i === 2 && signIn === "not-needed" ? "Not needed" : "Done";
     if (i > current) return "Waiting";
@@ -303,20 +310,22 @@ export default function ProjectGuide({
         </div>
       ) : (
         <div className="guide-actions">
-          {problem?.kind === "no-helper" ? (
+          {problem?.kind === "no-helper" && (
             <button
               className="primary"
               onClick={() => void window.launcher.guideOpen("git-for-windows")}
             >
               Open Git for Windows page
             </button>
-          ) : (
-            <button className="primary" onClick={startSignIn}>
-              {problem?.kind === "not-found-or-private"
-                ? "Sign in to GitHub"
-                : "Sign in again"}
-            </button>
           )}
+          <button
+            className={problem?.kind === "no-helper" ? "" : "primary"}
+            onClick={startSignIn}
+          >
+            {problem?.kind === "not-found-or-private"
+              ? "Sign in to GitHub"
+              : "Sign in again"}
+          </button>
           <button onClick={back}>Change link</button>
         </div>
       );

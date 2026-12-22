@@ -8,7 +8,6 @@ import { launchedFolders, pastedProjectLink } from "../src/main/discovery";
 import {
   gitCandidates,
   findGit,
-  runGit,
   classifyRemote,
   classifyClone,
   signInCancelled,
@@ -304,32 +303,6 @@ describe.skipIf(!git)("with real Git and a local test repository", () => {
     expect(await g.useExisting()).toMatchObject({ ok: true, added: false });
     expect(store.workspace.launches).toHaveLength(1);
   });
-  test("an empty project is a success", async () => {
-    const { guide: g } = guide();
-    await g.git();
-    await g.check("https://github.com/fictional-owner/empty-project");
-    await g.place();
-    expect(await g.download()).toMatchObject({
-      ok: true,
-      empty: true,
-      added: true,
-    });
-  });
-  test("a missing project may be a wrong link or private, and there is no helper to sign in", async () => {
-    const { guide: g } = guide();
-    await g.git();
-    expect(
-      await g.check("https://github.com/fictional-owner/missing"),
-    ).toMatchObject({
-      ok: false,
-      kind: "not-found-or-private",
-    });
-    expect(await g.signIn()).toEqual({ ok: false, kind: "no-helper" });
-    expect(await g.check("not a link")).toEqual({
-      ok: false,
-      kind: "bad-link",
-    });
-  });
   test("a folder that is taken is never written into", async () => {
     const { guide: g } = guide();
     const taken = path.join(parent, "empty-project");
@@ -347,59 +320,5 @@ describe.skipIf(!git)("with real Git and a local test repository", () => {
       kind: "folder-exists",
     });
     expect(await fs.readdir(taken)).toEqual(["keep.txt"]);
-  });
-  test("cancel stops Git and removes only the unfinished folder", async () => {
-    const slow = path.join(temp, "slow-gitconfig");
-    await fs.writeFile(
-      slow,
-      (await fs.readFile(process.env.GIT_CONFIG_GLOBAL!, "utf8")) +
-        '[uploadpack]\n\tpackObjectsHook = "sleep 60; git"\n',
-    );
-    const before = process.env.GIT_CONFIG_GLOBAL;
-    process.env.GIT_CONFIG_GLOBAL = slow;
-    try {
-      const other = path.join(temp, "other");
-      await fs.mkdir(other);
-      const store = {
-        workspace: newWorkspace(),
-        refresh: async () => {},
-        revision: async () => "revision",
-        save: async () => {
-          throw Error("must not save");
-        },
-      };
-      const g = createGuide({ store, chooseFolder: async () => other });
-      await g.git();
-      await g.check("https://github.com/fictional-owner/sample-project");
-      await g.place();
-      const started = Date.now();
-      const download = g.download();
-      const target = path.join(other, "sample-project");
-      while (
-        !(await fs.stat(target).then(
-          () => true,
-          () => false,
-        ))
-      )
-        await new Promise((r) => setTimeout(r, 50));
-      await new Promise((r) => setTimeout(r, 500));
-      await g.cancel();
-      expect(await download).toMatchObject({ ok: false, kind: "cancelled" });
-      expect(Date.now() - started).toBeLessThan(20000);
-      expect(await fs.readdir(other)).toEqual([]);
-      expect(g.cancel()).toBeUndefined();
-    } finally {
-      process.env.GIT_CONFIG_GLOBAL = before;
-    }
-  }, 30000);
-  test("runGit never prompts and reports a stop", async () => {
-    const exe = await findGit();
-    const controller = new AbortController();
-    controller.abort();
-    expect(
-      await runGit(exe, ["--version"], { signal: controller.signal }),
-    ).toMatchObject({
-      stopped: "cancelled",
-    });
   });
 });

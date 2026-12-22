@@ -75,22 +75,30 @@ async function fixture(name: string, { slow = false } = {}) {
     env: { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1" },
   };
 }
-/** process.env with the given variables replaced, matched without case. */
+/**
+ * process.env with the given variables replaced. Windows names match without
+ * case, so each override keeps the name's existing casing (such as `Path`):
+ * a second key in other casing could lose to the original in the child.
+ */
 function environment(overrides: Record<string, string>) {
-  const names = new Set(Object.keys(overrides).map((x) => x.toLowerCase()));
-  return {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(
-        ([k, v]) => !names.has(k.toLowerCase()) && v !== undefined,
-      ),
-    ),
-    ...overrides,
-  } as Record<string, string>;
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([, v]) => v !== undefined),
+  ) as Record<string, string>;
+  for (const [name, value] of Object.entries(overrides))
+    env[
+      Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase()) ||
+        name
+    ] = value;
+  return env;
 }
 async function start(
   data: string,
   env: Record<string, string>,
-  workspace: object | null = { schemaVersion: 1, setupComplete: true },
+  workspace: object | null = {
+    schemaVersion: 1,
+    setupComplete: true,
+    launches: [],
+  },
 ) {
   await fs.mkdir(data, { recursive: true });
   if (workspace)
@@ -157,7 +165,7 @@ test("a public project goes from the Launch empty state to a working card with n
     );
     await toPlace(page, sample);
     await expect(
-      guide.getByText("Not needed — this project is public."),
+      guide.getByText("Not needed — Git can already reach this project."),
     ).toBeVisible();
     await expect(guide.getByRole("status")).toContainText("Step 2 done");
     const target = path.join(f.parent, "sample-project");
@@ -238,6 +246,9 @@ test("without Git the guide explains Git and links its download, and the rest of
       .getByRole("button", { name: "Get a project from GitHub" })
       .click();
     const guide = page.getByRole("dialog");
+    await expect(guide.getByRole("listitem").first()).toContainText(
+      "Git was not found.",
+    );
     await expect(guide.getByRole("alert")).toContainText(
       "Git is the free tool that copies projects from GitHub to your computer.",
     );
@@ -281,7 +292,12 @@ test("from the welcome screen, a missing project may be a wrong link or private,
       "GitHub did not find this project. The link may be wrong, or the project is private and needs you to sign in.",
     );
     await guide.getByRole("button", { name: "Sign in to GitHub" }).click();
+    // Choosing the project is not done while GitHub has not answered for it.
+    await expect(guide.getByRole("listitem").nth(1)).toContainText("Problem");
     await expect(guide.getByRole("alert")).toContainText("no sign-in helper");
+    await expect(
+      guide.getByRole("button", { name: "Sign in again" }),
+    ).toBeVisible();
     await expect(
       guide.getByRole("button", { name: "Open Git for Windows page" }),
     ).toBeVisible();
