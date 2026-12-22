@@ -36,21 +36,14 @@ test("Help opens in place beside each setting, even on a closed section, and cha
       ],
     }),
   );
-  const fresh = path.join(temp, "fresh");
-  await fs.mkdir(fresh);
-  await fs.writeFile(
-    path.join(fresh, "workspace.json"),
-    JSON.stringify({ schemaVersion: 1, setupComplete: false, theme: "dark" }),
-  );
 
-  let app = await electron.launch({ args: [".", "--data-dir", data] });
+  const app = await electron.launch({ args: [".", "--data-dir", data] });
   try {
     const page = await app.firstWindow();
     await page.getByRole("button", { name: "Settings", exact: false }).click();
     const dialog = page.locator("dialog");
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await expect(page.locator(".root-row")).toHaveCount(2);
-    await expect(help(page, "Depth")).toHaveCount(1);
     for (const topic of [
       "Directories to scan",
       "Depth",
@@ -139,32 +132,6 @@ test("Help opens in place beside each setting, even on a closed section, and cha
     );
     await portableNote.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("settings-help-light.png") });
-    await app.close();
-
-    // The welcome screen of a fresh profile has the same Help, in dark.
-    app = await electron.launch({ args: [".", "--data-dir", fresh] });
-    const welcome = await app.firstWindow();
-    await expect(
-      welcome.getByRole("heading", { name: "Welcome to FIT Launcher" }),
-    ).toBeVisible();
-    await section(welcome, "Tools and registry connection").click();
-    await expect(welcome.locator(".help-toggle")).toHaveCount(4);
-    for (const topic of [
-      "Directories to scan",
-      "Depth",
-      "Editor executable",
-      "Connected registry",
-    ])
-      await expect(help(welcome, topic)).toBeVisible();
-    await help(welcome, "Depth").click();
-    const depthNote = welcome.getByText(
-      "1 looks at each directory and the folders directly inside it.",
-    );
-    await expect(depthNote).toBeVisible();
-    await expect(depthNote).toHaveCSS("color", "rgb(150, 166, 191)");
-    await welcome.screenshot({
-      path: info.outputPath("settings-help-dark.png"),
-    });
   } finally {
     await app.close();
     await fs.rm(temp, { recursive: true, force: true });

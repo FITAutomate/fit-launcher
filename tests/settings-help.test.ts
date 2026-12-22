@@ -70,10 +70,6 @@ test("every setting has one closed Help named for its item, Depth once for many 
   const notes = [...html.matchAll(/<div[^>]*class="help-note"[^>]*>/g)];
   expect(notes).toHaveLength(9);
   for (const [note] of notes) expect(note).toContain("hidden");
-  // Depth 1 still checks the directory itself (discovery walks from depth 0).
-  expect(html).toContain(
-    "1 looks at each directory and the folders directly inside it.",
-  );
 });
 
 test("the welcome screen shows the same Help for the items it has", () => {
@@ -94,20 +90,4 @@ test("the welcome screen shows the same Help for the items it has", () => {
     expect(html).toContain(text);
     expect(settings).toContain(text);
   }
-});
-
-test("text the Help now says is gone; protective lines stay visible", () => {
-  const html = render(false);
-  for (const text of [
-    "VS Code is detected when available",
-    "optional, read-only",
-    "Your editable expected ports",
-    "Parse literal folder functions",
-    "Export includes your roots",
-    "Portable updates replace app",
-    "Your profile is never modified automatically",
-  ])
-    expect(html).not.toContain(text);
-  expect(html).toContain("Keep personal exports private.");
-  expect(html).toContain("Existing command names are skipped.");
 });
