@@ -75,21 +75,17 @@ async function fixture(name: string, { slow = false } = {}) {
     env: { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1" },
   };
 }
-/**
- * process.env with the given variables replaced. Windows names match without
- * case, so each override keeps the name's existing casing (such as `Path`):
- * a second key in other casing could lose to the original in the child.
- */
+/** process.env with the given variables replaced, matched without case. */
 function environment(overrides: Record<string, string>) {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([, v]) => v !== undefined),
-  ) as Record<string, string>;
-  for (const [name, value] of Object.entries(overrides))
-    env[
-      Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase()) ||
-        name
-    ] = value;
-  return env;
+  const names = new Set(Object.keys(overrides).map((x) => x.toLowerCase()));
+  return {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([k, v]) => !names.has(k.toLowerCase()) && v !== undefined,
+      ),
+    ),
+    ...overrides,
+  } as Record<string, string>;
 }
 async function start(
   data: string,
@@ -237,56 +233,12 @@ test("without Git the guide explains Git and links its download, and the rest of
   const { app, page } = await start(path.join(temp, "data"), {
     PATH: path.join(process.env.SystemRoot || "", "System32"),
     ProgramFiles: empty,
+    // Windows sets ProgramFiles from ProgramW6432 in a 64-bit process.
+    ProgramW6432: empty,
     "ProgramFiles(x86)": empty,
     LOCALAPPDATA: empty,
   });
   try {
-    // TEMPORARY DIAGNOSTIC: what Electron's main process sees.
-    const seen = await app.evaluate(async () => {
-      const out: Record<string, unknown> = {};
-      for (const k of [
-        "PATH",
-        "Path",
-        "ProgramFiles",
-        "ProgramFiles(x86)",
-        "ProgramW6432",
-        "LOCALAPPDATA",
-        "SystemRoot",
-      ])
-        out[k] = process.env[k];
-      try {
-        const req =
-          (process as any).mainModule?.require ?? (globalThis as any).require;
-        const fs = req("fs"),
-          path = req("path");
-        const dirs = String(process.env.PATH || "")
-          .split(";")
-          .filter(Boolean);
-        out.hits = [
-          ...dirs.map((d: string) => path.join(d, "git.exe")),
-          ...["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"].map((k) =>
-            path.join(String(process.env[k]), "Git", "cmd", "git.exe"),
-          ),
-          path.join(
-            String(process.env.LOCALAPPDATA),
-            "Programs",
-            "Git",
-            "cmd",
-            "git.exe",
-          ),
-        ].filter((f: string) => {
-          try {
-            return fs.statSync(f).isFile();
-          } catch {
-            return false;
-          }
-        });
-      } catch (e) {
-        out.error = String(e);
-      }
-      return out;
-    });
-    console.log("NOGIT-DIAG " + JSON.stringify(seen));
     await page
       .locator(".sidebar-bottom")
       .getByRole("button", { name: "Get a project from GitHub" })
