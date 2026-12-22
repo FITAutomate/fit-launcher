@@ -169,7 +169,7 @@ test("registry UI preserves connected bytes and configuration transfer requires 
     await page
       .getByText("Tools and registry connection", { exact: true })
       .click();
-    await page.getByLabel("Connected registry").fill(source);
+    await page.getByLabel("Connected registry", { exact: true }).fill(source);
     await page.getByRole("button", { name: "Save settings" }).click();
     await page.getByRole("button", { name: /Ports/ }).click();
     await expect(

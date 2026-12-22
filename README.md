@@ -50,6 +50,10 @@ Move the complete portable folder to retain your workspace. Project locations ar
 
 Settings provides versioned profile export/import with preview and backups. Exports contain personal paths: share them deliberately. Imports replace the profile, retain card IDs/layout, and disable startup, shell integration and connected registry. Review the imported roots before scanning.
 
+## Settings help
+
+Each setting in Settings and on the welcome screen has a **?** button beside its name. It opens a short explanation in place, in plain words: what the setting is for, who needs it and what happens when it changes. Reading it does not open the section, change a setting or lose unsaved edits.
+
 ## Tools and discovery
 
 VS Code is detected in its normal user/system installation locations. Configure another editor `.exe` in Settings. Terminal opens an independent, visible Windows PowerShell session in the selected folder using the console host configured in Windows (Windows Terminal or Console Host). The shell stays open until you close it, even if you quit Launcher. Missing tools or remotes produce an error on the card action. GitHub HTTPS and SSH remotes are normalized to the repository page; no account or API token is needed.
