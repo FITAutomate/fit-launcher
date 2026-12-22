@@ -69,6 +69,7 @@ export const RegistrySchema = z.object({
   ranges: z.record(z.string(), RangeSchema).default({}),
   assignments: z.array(AssignmentSchema).default([]),
 });
+export type Root = z.infer<typeof RootSchema>;
 export type Workspace = z.infer<typeof WorkspaceSchema>;
 export type Launch = z.infer<typeof LaunchSchema>;
 export type Layout = z.infer<typeof LayoutSchema>;

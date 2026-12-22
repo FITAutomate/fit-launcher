@@ -1,6 +1,12 @@
 import React from "react";
 import YAML from "yaml";
-import { RegistrySchema, type Workspace, type Launch } from "../shared/schema";
+import {
+  RegistrySchema,
+  type Workspace,
+  type Launch,
+  type Root,
+} from "../shared/schema";
+import { removeRoot, rootCards } from "../shared/root-cards";
 import { Modal, type Common } from "./ui";
 export default function Settings({
   state,
@@ -22,6 +28,12 @@ export default function Settings({
     ReturnType<typeof window.launcher.importShortcuts>
   > | null>(null);
   const [transfer, setTransfer] = React.useState("");
+  const [removing, setRemoving] = React.useState<Root | null>(null);
+  const removingCards = removing ? rootCards(draft, removing.id) : [];
+  function finishRemove(cards: "keep" | "remove") {
+    if (removing) setDraft(removeRoot(draft, removing.id, cards));
+    setRemoving(null);
+  }
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -102,21 +114,9 @@ export default function Settings({
             <button
               type="button"
               onClick={() =>
-                setDraft({
-                  ...draft,
-                  roots: draft.roots.filter((r) => r.id !== root.id),
-                  launches: draft.launches.map((e) => {
-                    if (e.rootId !== root.id) return e;
-                    const { rootId, relativePath, ...rest } = e;
-                    return {
-                      ...rest,
-                      absolutePath:
-                        root.path.replace(/[\\/]$/, "") +
-                        "\\" +
-                        (relativePath || "."),
-                    };
-                  }),
-                })
+                rootCards(draft, root.id).length
+                  ? setRemoving(root)
+                  : setDraft(removeRoot(draft, root.id, "keep"))
               }
             >
               Remove
@@ -405,6 +405,36 @@ export default function Settings({
           </button>
         </div>
       </form>
+      {removing && (
+        <Modal title="Remove this directory?" onClose={() => setRemoving(null)}>
+          <p>
+            <span className="path">{removing.path}</span> has{" "}
+            {removingCards.length}{" "}
+            {removingCards.length === 1 ? "card" : "cards"} on Launch.
+          </p>
+          <p>Folders and files on disk are not touched.</p>
+          {draft.shellIntegration && removingCards.some((l) => l.shellName) && (
+            <p>
+              Removing the cards also removes their PowerShell jump commands.
+            </p>
+          )}
+          <div className="modal-actions">
+            <button type="button" onClick={() => setRemoving(null)}>
+              Cancel
+            </button>
+            <button type="button" onClick={() => finishRemove("keep")}>
+              Keep cards
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => finishRemove("remove")}
+            >
+              Remove cards too
+            </button>
+          </div>
+        </Modal>
+      )}
     </Modal>
   );
 }

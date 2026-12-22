@@ -46,7 +46,7 @@ FIT Launcher/
     session/
 ```
 
-Move the complete portable folder to retain your workspace. Project locations are explicit: edit a scan root in Settings to repoint its relative shortcuts, or Repair an individual card. Removing a root keeps its cards as ordinary folder bookmarks. For a separate data location, launch `"path\app\FIT Launcher.exe" --data-dir "path\my-data"`. Use a writable location; the app reports storage errors rather than silently switching profiles.
+Move the complete portable folder to retain your workspace. Project locations are explicit: edit a scan root in Settings to repoint its relative shortcuts, or Repair an individual card. Removing a root that has cards asks whether to keep them as ordinary folder bookmarks or remove them from Launch; folders and files on disk are never touched, and nothing changes until you save Settings. For a separate data location, launch `"path\app\FIT Launcher.exe" --data-dir "path\my-data"`. Use a writable location; the app reports storage errors rather than silently switching profiles.
 
 Settings provides versioned profile export/import with preview and backups. Exports contain personal paths: share them deliberately. Imports replace the profile, retain card IDs/layout, and disable startup, shell integration and connected registry. Review the imported roots before scanning.
 

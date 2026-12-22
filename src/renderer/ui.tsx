@@ -1,6 +1,7 @@
 import React from "react";
 import type { AppState, Workspace, Launch, Discovery } from "../shared/schema";
 import { folderTitle, shortcutTitle } from "../shared/shortcut-title";
+import { containingRoot } from "../shared/root-cards";
 export interface Common {
   state: AppState;
   save: (workspace: Workspace) => Promise<void>;
@@ -21,7 +22,14 @@ export function Modal({
     ref.current?.showModal();
   }, []);
   return (
-    <dialog ref={ref} onCancel={onClose}>
+    <dialog
+      ref={ref}
+      onCancel={(e) => {
+        // A nested dialog's Esc must not also close the dialog under it.
+        e.stopPropagation();
+        onClose();
+      }}
+    >
       <header className="modal-head">
         <h2>{title}</h2>
         <button aria-label="Close dialog" onClick={onClose}>
@@ -127,25 +135,13 @@ export function ShortcutEditor({
     setBusy(true);
     setError("");
     try {
-      const root = state.workspace.roots.find(
-        (r) =>
-          folder.toLowerCase() === r.path.toLowerCase() ||
-          folder
-            .toLowerCase()
-            .startsWith(r.path.replace(/[\\/]$/, "").toLowerCase() + "\\"),
-      );
+      const match = containingRoot(state.workspace.roots, folder);
       const item: Launch = {
         id: entry?.id || crypto.randomUUID(),
         label: label.trim(),
         group: group.trim() || "My projects",
-        ...(root
-          ? {
-              rootId: root.id,
-              relativePath:
-                folder
-                  .slice(root.path.replace(/[\\/]$/, "").length)
-                  .replace(/^[\\/]/, "") || ".",
-            }
+        ...(match
+          ? { rootId: match.root.id, relativePath: match.relativePath }
           : { absolutePath: folder }),
         ...(alias ? { shellName: alias } : {}),
         ...(github ? { githubUrl: github } : {}),
