@@ -822,16 +822,12 @@ summary {
   margin-top: 0;
 }
 .setting-head > h3,
-.setting-head > label,
-.setting-head > .setting-name {
+.setting-head > label {
   margin: 0;
   font-weight: 600;
 }
-.setting-head > .setting-name,
 .disclosure {
   color: light-dark(#374f76, #bbcae5);
-}
-.disclosure {
   background: none;
   border: none;
   padding: 0;
@@ -880,6 +876,7 @@ summary {
 }
 .root-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 9px;
   align-items: center;
   margin: 10px 0;

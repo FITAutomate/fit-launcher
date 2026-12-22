@@ -121,17 +121,7 @@ export default function Settings({
             </p>
           </Help>
         </div>
-        <div className="setting-head">
-          <span className="setting-name">Depth</span>
-          <Help topic="Depth">
-            <p>
-              How many folder levels to look down. 1 looks at each directory and
-              the folders directly inside it. Use a higher number if your
-              projects are grouped in subfolders.
-            </p>
-          </Help>
-        </div>
-        {draft.roots.map((root) => (
+        {draft.roots.map((root, i) => (
           <div className="root-row" key={root.id}>
             <input
               aria-label="Scan root"
@@ -164,6 +154,16 @@ export default function Settings({
                 }
               />
             </label>
+            {/* Once, on the first row's Depth column: it is the same for every row. */}
+            {i === 0 && (
+              <Help topic="Depth">
+                <p>
+                  How many folder levels to look down. 1 looks at each directory
+                  and the folders directly inside it. Use a higher number if
+                  your projects are grouped in subfolders.
+                </p>
+              </Help>
+            )}
             <button
               type="button"
               onClick={() =>
@@ -179,7 +179,16 @@ export default function Settings({
         <button type="button" onClick={addRoot}>
           Add directory
         </button>
-        <Section title="Tools and registry connection">
+        <Section
+          title="Tools and registry connection"
+          help={
+            <p>
+              Choose the program that opens your projects, and connect a port
+              list if your team shares one. Most people can leave both as they
+              are.
+            </p>
+          }
+        >
           <div className="setting-head">
             <label htmlFor={editorId}>Editor executable</label>
             <Help topic="Editor executable">

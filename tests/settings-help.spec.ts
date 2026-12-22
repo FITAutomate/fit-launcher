@@ -47,6 +47,7 @@ test("Help opens in place beside each setting, even on a closed section, and cha
     for (const topic of [
       "Directories to scan",
       "Depth",
+      "Tools and registry connection",
       "Local registry",
       "Import PowerShell folder shortcuts",
       "Portable profile import / export",
