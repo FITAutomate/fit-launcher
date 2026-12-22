@@ -10,6 +10,14 @@ import type {
   Listener,
 } from "./schema";
 import type { FeedbackInput } from "./feedback";
+import type {
+  GuideGit,
+  GuideCheck,
+  GuideSignIn,
+  GuidePlace,
+  GuideReady,
+  GuidePage,
+} from "./guide";
 export interface Bridge {
   state(): Promise<AppState>;
   save(workspace: Workspace, revision: string): Promise<AppState>;
@@ -30,6 +38,14 @@ export interface Bridge {
   startup(enabled: boolean): Promise<AppState>;
   feedback(input: FeedbackInput): Promise<void>;
   quit(): Promise<void>;
+  guideGit(): Promise<GuideGit>;
+  guideCheck(link: string): Promise<GuideCheck>;
+  guideSignIn(): Promise<GuideSignIn>;
+  guidePlace(): Promise<GuidePlace>;
+  guideDownload(): Promise<GuideReady>;
+  guideUseExisting(): Promise<GuideReady>;
+  guideCancel(): Promise<void>;
+  guideOpen(page: GuidePage): Promise<void>;
 }
 declare global {
   interface Window {
