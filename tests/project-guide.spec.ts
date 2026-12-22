@@ -241,6 +241,52 @@ test("without Git the guide explains Git and links its download, and the rest of
     LOCALAPPDATA: empty,
   });
   try {
+    // TEMPORARY DIAGNOSTIC: what Electron's main process sees.
+    const seen = await app.evaluate(async () => {
+      const out: Record<string, unknown> = {};
+      for (const k of [
+        "PATH",
+        "Path",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+        "LOCALAPPDATA",
+        "SystemRoot",
+      ])
+        out[k] = process.env[k];
+      try {
+        const req =
+          (process as any).mainModule?.require ?? (globalThis as any).require;
+        const fs = req("fs"),
+          path = req("path");
+        const dirs = String(process.env.PATH || "")
+          .split(";")
+          .filter(Boolean);
+        out.hits = [
+          ...dirs.map((d: string) => path.join(d, "git.exe")),
+          ...["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"].map((k) =>
+            path.join(String(process.env[k]), "Git", "cmd", "git.exe"),
+          ),
+          path.join(
+            String(process.env.LOCALAPPDATA),
+            "Programs",
+            "Git",
+            "cmd",
+            "git.exe",
+          ),
+        ].filter((f: string) => {
+          try {
+            return fs.statSync(f).isFile();
+          } catch {
+            return false;
+          }
+        });
+      } catch (e) {
+        out.error = String(e);
+      }
+      return out;
+    });
+    console.log("NOGIT-DIAG " + JSON.stringify(seen));
     await page
       .locator(".sidebar-bottom")
       .getByRole("button", { name: "Get a project from GitHub" })
