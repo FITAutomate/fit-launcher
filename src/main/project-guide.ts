@@ -77,6 +77,9 @@ export function createGuide({
   async function finish(url: string, target: string): Promise<GuideReady> {
     if (!sameLink(await gitRemote(target), url)) return fail("failed");
     const empty = (await fs.readdir(target)).every((name) => name === ".git");
+    // The revision is read before the workspace it guards, so a change made
+    // in between makes the save refuse rather than overwrite that change.
+    const revision = await store.revision();
     await store.refresh();
     const workspace = store.workspace;
     const name = projectName(url);
@@ -100,7 +103,7 @@ export function createGuide({
     });
     await store.save(
       { ...workspace, launches: [...workspace.launches, card] },
-      await store.revision(),
+      revision,
     );
     return {
       ok: true,

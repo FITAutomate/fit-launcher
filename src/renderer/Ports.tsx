@@ -227,10 +227,10 @@ export default function Ports({
                     </pre>
                     <small className="muted">
                       {owner.protected
-                        ? "Windows/system process — protected"
+                        ? "Windows/system process: protected"
                         : owner.created
                           ? "Started " + owner.created
-                          : "Process identity unavailable — stop disabled"}
+                          : "Process identity unavailable: stop disabled"}
                     </small>
                   </div>
                 ))

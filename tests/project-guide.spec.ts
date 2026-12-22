@@ -148,6 +148,11 @@ test("a public project goes from the Launch empty state to a working card with n
     void d.dismiss();
   });
   try {
+    // The smallest window Launcher allows, so the last step's buttons must
+    // be brought into view.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setSize(850, 600),
+    );
     await page
       .locator(".empty")
       .getByRole("button", { name: "Get a project from GitHub" })
@@ -161,7 +166,7 @@ test("a public project goes from the Launch empty state to a working card with n
     );
     await toPlace(page, sample);
     await expect(
-      guide.getByText("Not needed — Git can already reach this project."),
+      guide.getByText("Not needed: Git can already reach this project."),
     ).toBeVisible();
     await expect(guide.getByRole("status")).toContainText("Step 2 done");
     const target = path.join(f.parent, "sample-project");
@@ -182,6 +187,8 @@ test("a public project goes from the Launch empty state to a working card with n
       ),
     ).toBeVisible();
     await expect(guide.getByRole("status")).toContainText("Step 6 done");
+    for (const name of ["Open folder", "Open in editor", "Show on Launch"])
+      await expect(guide.getByRole("button", { name })).toBeInViewport();
     expect(
       execFileSync("git", ["-C", target, "remote", "get-url", "origin"], {
         encoding: "utf8",
@@ -291,7 +298,14 @@ test("from the welcome screen, a missing project may be a wrong link or private,
     );
     await guide.getByRole("button", { name: "Sign in to GitHub" }).click();
     // Choosing the project is not done while GitHub has not answered for it.
-    await expect(guide.getByRole("listitem").nth(1)).toContainText("Problem");
+    // Choosing the project is not a failure while a sign-in may be all that
+    // is missing; step 3 is the person's turn.
+    await expect(
+      guide.getByRole("listitem").nth(1).locator(".guide-status"),
+    ).toHaveText("Not found yet");
+    await expect(
+      guide.getByRole("listitem").nth(2).locator(".guide-status"),
+    ).toHaveText("Your turn");
     await expect(guide.getByRole("alert")).toContainText("no sign-in helper");
     await expect(
       guide.getByRole("button", { name: "Sign in again" }),
@@ -383,6 +397,10 @@ test("cancel stops the download and removes only its unfinished folder; closing 
     await guide.getByRole("button", { name: "Cancel" }).click();
     await expect(guide.getByRole("alert")).toContainText(
       "The download was cancelled",
+    );
+    // A screen reader heard that the download was stopping.
+    await expect(guide.getByRole("status")).toHaveText(
+      "Stopping the download. The unfinished folder is being removed.",
     );
     expect(await exists(target)).toBe(false);
     expect(await fs.readdir(f.parent)).toEqual([]);

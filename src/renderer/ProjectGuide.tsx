@@ -99,21 +99,32 @@ export default function ProjectGuide({
   } | null>(null);
   const [ready, setReady] = React.useState<Ready | null>(null);
   const [openError, setOpenError] = React.useState("");
+  const [stopping, setStopping] = React.useState(false);
+  // The step that is running now, and whether the guide has reached Ready.
+  const pending = React.useRef<Promise<unknown>>(Promise.resolve());
+  const reached = React.useRef(false);
   const headings = React.useRef<(HTMLHeadingElement | null)[]>([]);
+  const items = React.useRef<(HTMLLIElement | null)[]>([]);
   React.useEffect(() => {
-    headings.current[current]?.focus();
+    headings.current[current]?.focus({ preventScroll: true });
   }, [current]);
+  // Keep the current step, with its buttons, in view. When it is taller than
+  // the dialog, its end (the buttons) wins over its heading.
+  React.useEffect(() => {
+    items.current[current]?.scrollIntoView({ block: "end" });
+  }, [current, problem, busy, stopping, place, ready]);
 
-  async function run<T>(work: () => Promise<T>) {
+  function run(work: () => Promise<unknown>) {
     setBusy(true);
     setProblem(null);
-    try {
-      return await work();
-    } catch {
-      setProblem({ ok: false, kind: "failed" });
-    } finally {
-      setBusy(false);
-    }
+    const step = work()
+      .catch(() => setProblem({ ok: false, kind: "failed" }))
+      .finally(() => {
+        setBusy(false);
+        setStopping(false);
+      });
+    pending.current = step;
+    return step;
   }
   function advance(to: number, message: string) {
     setCurrent(to);
@@ -185,6 +196,7 @@ export default function ProjectGuide({
     });
   async function finished(r: GuideReady, done: string) {
     if (!r.ok) return setProblem(r);
+    reached.current = true;
     setReady(r);
     advance(5, `${done} Step 6 done: ${r.name} is ready.`);
     if (r.added) await refresh();
@@ -206,13 +218,29 @@ export default function ProjectGuide({
     if (current === 3 && signIn !== "not-needed") return advance(2, "");
     advance(1, "");
   }
-  async function close() {
+  /**
+   * Stops the running sign-in or download. The screen says so at once; Git
+   * can take a while to stop. A download that finished first shows Ready.
+   */
+  async function stop(thenClose: boolean) {
+    setStopping(true);
+    setAnnounce(
+      current === 4
+        ? "Stopping the download. The unfinished folder is being removed."
+        : "Stopping the sign-in.",
+    );
+    await window.launcher.guideCancel();
+    await pending.current;
+    if (thenClose && !reached.current) onClose();
+  }
+  const confirmStop = () =>
+    confirm("Stop the download? The unfinished folder will be removed.");
+  function close() {
+    if (stopping) return;
     if (busy && current === 4) {
-      if (!confirm("Stop the download? The unfinished folder will be removed."))
-        return;
-      await window.launcher.guideCancel();
-    } else if (busy && current === 2) await window.launcher.guideCancel();
-    onClose();
+      if (confirmStop()) void stop(true);
+    } else if (busy && current === 2) void stop(true);
+    else onClose();
   }
   function open(action: "explorer" | "editor") {
     if (!ready) return;
@@ -232,7 +260,7 @@ export default function ProjectGuide({
           : "",
     current > 1 && project ? `GitHub found ${project}.` : "",
     current > 2 && signIn === "not-needed"
-      ? "Not needed — Git can already reach this project."
+      ? "Not needed: Git can already reach this project."
       : current > 2 && signIn === "done"
         ? "You are signed in."
         : "",
@@ -244,10 +272,12 @@ export default function ProjectGuide({
           ? `A folder is already at ${place.target}.`
           : `The project will be saved in: ${place.target}`,
     current === 4 && busy
-      ? "Downloading…"
+      ? stopping
+        ? "Stopping. The unfinished folder is being removed…"
+        : "Downloading…"
       : ready
         ? place?.exists
-          ? "Not needed — the project is already in this folder."
+          ? "Not needed: the project is already in this folder."
           : "Downloaded."
         : "",
     ready
@@ -258,11 +288,15 @@ export default function ProjectGuide({
   ];
   function status(i: number) {
     // Choosing the project is done only once GitHub has answered for it.
-    if (i === 1 && current > 1 && !project) return "Problem";
+    // Not a failure: step 3 may be all that is missing.
+    if (i === 1 && current > 1 && !project) return "Not found yet";
     if (i < current || (i === 5 && ready))
       return i === 2 && signIn === "not-needed" ? "Not needed" : "Done";
     if (i > current) return "Waiting";
-    return busy ? "Working…" : problem ? "Problem" : "Your turn";
+    if (busy) return stopping ? "Stopping…" : "Working…";
+    return problem && problem.kind !== "not-found-or-private"
+      ? "Problem"
+      : "Your turn";
   }
   function controls(i: number) {
     if (i === 0)
@@ -303,8 +337,12 @@ export default function ProjectGuide({
     if (i === 2)
       return busy ? (
         <div className="guide-actions">
-          <span>Finish signing in, in your browser…</span>
-          <button onClick={() => void window.launcher.guideCancel()}>
+          <span>
+            {stopping
+              ? "Stopping the sign-in…"
+              : "Finish signing in, in your browser…"}
+          </span>
+          <button disabled={stopping} onClick={() => void stop(false)}>
             Cancel
           </button>
         </div>
@@ -359,13 +397,9 @@ export default function ProjectGuide({
         <div className="guide-actions">
           <progress aria-label="Downloading" />
           <button
+            disabled={stopping}
             onClick={() => {
-              if (
-                confirm(
-                  "Stop the download? The unfinished folder will be removed.",
-                )
-              )
-                void window.launcher.guideCancel();
+              if (confirmStop()) void stop(false);
             }}
           >
             Cancel
@@ -405,7 +439,7 @@ export default function ProjectGuide({
     );
   }
   return (
-    <Modal title="Get a project from GitHub" onClose={() => void close()}>
+    <Modal title="Get a project from GitHub" onClose={close}>
       <p className="sr-only" role="status" aria-live="polite">
         {announce}
       </p>
@@ -415,6 +449,9 @@ export default function ProjectGuide({
             key={step.title}
             className={i === current ? "current" : ""}
             aria-current={i === current ? "step" : undefined}
+            ref={(node) => {
+              items.current[i] = node;
+            }}
           >
             <div className="guide-step-head">
               <h3
