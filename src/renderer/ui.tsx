@@ -31,6 +31,13 @@ export function Modal({
         e.preventDefault();
         onClose();
       }}
+      onClose={() => {
+        // Chromium can close a dialog natively on a repeated Esc even when
+        // its cancel is refused. The dialog stays open while it is mounted;
+        // onClose decides when it goes.
+        if (ref.current?.isConnected && !ref.current.open)
+          ref.current.showModal();
+      }}
     >
       <header className="modal-head">
         <h2>{title}</h2>

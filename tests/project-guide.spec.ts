@@ -296,17 +296,16 @@ test("from the welcome screen, a missing project may be a wrong link or private,
     await expect(guide.getByRole("alert")).toContainText(
       "GitHub did not find this project. The link may be wrong, or the project is private and needs you to sign in.",
     );
-    await guide.getByRole("button", { name: "Sign in to GitHub" }).click();
-    // Choosing the project is not done while GitHub has not answered for it.
     // Choosing the project is not a failure while a sign-in may be all that
     // is missing; step 3 is the person's turn.
-    await expect(
-      guide.getByRole("listitem").nth(1).locator(".guide-status"),
-    ).toHaveText("Not found yet");
-    await expect(
-      guide.getByRole("listitem").nth(2).locator(".guide-status"),
-    ).toHaveText("Your turn");
+    const status = (i: number) =>
+      guide.getByRole("listitem").nth(i).locator(".guide-status");
+    await expect(status(1)).toHaveText("Not found yet");
+    await expect(status(2)).toHaveText("Your turn");
+    await guide.getByRole("button", { name: "Sign in to GitHub" }).click();
     await expect(guide.getByRole("alert")).toContainText("no sign-in helper");
+    await expect(status(2)).toHaveText("Problem");
+    await expect(status(1)).toHaveText("Not found yet");
     await expect(
       guide.getByRole("button", { name: "Sign in again" }),
     ).toBeVisible();
@@ -412,6 +411,51 @@ test("cancel stops the download and removes only its unfinished folder; closing 
     await expect.poll(() => exists(target), { timeout: 15000 }).toBe(false);
     expect(asked).toHaveLength(3);
     expect(await launches(f.data)).toEqual([]);
+  } finally {
+    await app.close();
+    await fs.rm(f.temp, { recursive: true, force: true });
+  }
+});
+
+test("a second Esc while the download is stopping leaves the guide open, and it closes once Git has stopped", async () => {
+  const f = await fixture("escape", { slow: true });
+  const target = path.join(f.parent, "sample-project");
+  const { app, page } = await start(f.data, f.env);
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void d.accept();
+  });
+  try {
+    await page
+      .locator(".empty")
+      .getByRole("button", { name: "Get a project from GitHub" })
+      .click();
+    const guide = await toPlace(page, sample);
+    await choose(app, f.parent);
+    await guide.getByRole("button", { name: "Choose folder…" }).click();
+    await guide.getByRole("button", { name: "Download", exact: true }).click();
+    await expect.poll(() => exists(target)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => asked.length).toBe(1);
+    await page.keyboard.press("Escape");
+    // Chromium may close a dialog natively on a repeated Esc; the guide's
+    // dialog is never left closed while it is still on the page.
+    await expect(page.locator("dialog:not([open])")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15000 });
+    expect(await exists(target)).toBe(false);
+    expect(asked).toHaveLength(1);
+    expect(await launches(f.data)).toEqual([]);
+    // The guide opens again.
+    await page
+      .locator(".sidebar-bottom")
+      .getByRole("button", { name: "Get a project from GitHub" })
+      .click();
+    await expect(
+      page
+        .getByRole("dialog")
+        .getByRole("heading", { name: "Get a project from GitHub" }),
+    ).toBeVisible();
   } finally {
     await app.close();
     await fs.rm(f.temp, { recursive: true, force: true });
