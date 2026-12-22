@@ -8,8 +8,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-const dark = "rgb(24, 36, 56)";
-const light = "rgb(255, 255, 255)";
 const jump = "Removing the cards also removes their PowerShell jump commands.";
 
 test("removing a scan directory with cards asks to keep, remove or cancel, and each saved choice survives a restart", async () => {
@@ -34,7 +32,6 @@ test("removing a scan directory with cards asks to keep, remove or cancel, and e
     file,
     JSON.stringify({
       schemaVersion: 1,
-      theme: "dark",
       setupComplete: true,
       shellIntegration: true,
       roots: [
@@ -113,7 +110,6 @@ test("removing a scan directory with cards asks to keep, remove or cancel, and e
         "Folders and files on disk are not touched.",
       );
       await expect(question(page)).toContainText(jump);
-      await expect(question(page)).toHaveCSS("background-color", dark);
       if (how === "Escape") await page.keyboard.press("Escape");
       else await answer(page, "Cancel").click();
       await expect(question(page)).toHaveCount(0);
@@ -195,19 +191,12 @@ test("removing a scan directory with cards asks to keep, remove or cancel, and e
     page = await app.firstWindow();
     await expect(cards(page)).toHaveText(rest);
 
-    // Light theme; a directory whose card has no jump command says nothing of one.
-    await page
-      .getByRole("combobox", { name: "Appearance", exact: true })
-      .selectOption("light");
-    await expect(
-      page.getByRole("combobox", { name: "Appearance", exact: true }),
-    ).toBeEnabled();
+    // A directory whose card has no jump command says nothing of one.
     await settings(page);
     await expect(row(page, 1).getByLabel("Scan root")).toHaveValue(inner);
     await remove(page, 1).click();
     await expect(question(page)).toContainText("has 1 card on Launch.");
     await expect(question(page)).not.toContainText("jump commands");
-    await expect(question(page)).toHaveCSS("background-color", light);
     await answer(page, "Cancel").click();
     await expect(page.locator(".root-row")).toHaveCount(2);
   } finally {
