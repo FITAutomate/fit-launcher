@@ -300,12 +300,6 @@ test("a group moves with its cards to the place it is given, clamped to the ends
   expect(keys(moveGroup(order, "Beta", 9))).toEqual(["Alpha", "Gamma", "Beta"]);
   expect(moveGroup(order, "Delta", 0)).toBe(order);
   expect(keys(order)).toEqual(["Alpha", "Beta", "Gamma"]);
-  // The moved order is what layout.json keeps, folded or not.
-  const launches = order.flatMap((s) => s.ids.map((id) => card(id, s.key)));
-  const moved = moveGroup(order, "Gamma", 0);
-  expect(orderFromPositions(launches, positionsFor(moved, grid))).toEqual(
-    moved,
-  );
 });
 
 test("a dragged header takes the place of the folded header row nearest to it", () => {

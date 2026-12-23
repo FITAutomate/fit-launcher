@@ -252,7 +252,10 @@ function Board(props: BoardProps) {
   const [width, setWidth] = React.useState(0);
   const [dragging, setDragging] = React.useState<null | "card" | "group">(null);
   const [renaming, setRenaming] = React.useState<string | null>(null);
-  const [onStrip, setOnStrip] = React.useState(false);
+  // React Flow scrolls the board while a dragged node is near its edge. It
+  // must stop where scrolling shows nothing more: over the strip, or past the
+  // first or last folded group.
+  const [autoPan, setAutoPan] = React.useState(true);
   const [announcement, setAnnouncement] = React.useState("");
   // A card drag keeps the view it started on. A group drag shows every group
   // folded from `top`, so the dragged header does not move when it starts.
@@ -543,10 +546,10 @@ function Board(props: BoardProps) {
   function moveHeader(node: HeaderNode, finish: boolean) {
     const starting = drag.current;
     if (starting?.kind !== "group" || node.id !== starting.id) return;
-    const slot = groupIndexAt(
-      node.position.y - starting.top,
-      starting.order.length,
-    );
+    const y = node.position.y - starting.top;
+    const slot = groupIndexAt(y, starting.order.length);
+    // Past the first or last folded group the slot no longer changes.
+    setAutoPan(Math.abs(y - slot * HEADER_STEP) <= HEADER_STEP / 2);
     const next = moveGroup(
       reconcile(starting.order, launches),
       starting.key,
@@ -604,7 +607,7 @@ function Board(props: BoardProps) {
     const starting = drag.current;
     if (starting?.kind !== "card" || node.id !== starting.id) return;
     const next = landing(starting, node.position, overStrip(event));
-    setOnStrip(next.created);
+    setAutoPan(!next.created);
     if (!finish) {
       // Over the new-group strip the other cards stay where they are.
       const preview = next.created
@@ -651,9 +654,18 @@ function Board(props: BoardProps) {
         <span>
           {query
             ? "Clear search to rearrange cards"
-            : sort === "name"
-              ? "Cards A to Z · Drag a card to another group · Drag a group by its handle"
-              : "Cards by hand · Drag a card to reorder it or move it to another group · Drag a group by its handle"}
+            : [
+                sort === "name"
+                  ? "Cards A to Z"
+                  : "Cards by hand · Drag a card to reorder it",
+                // One group has no header, so no handle.
+                ...(order.current.length > 1
+                  ? [
+                      "Drag a card to another group",
+                      "Drag a group by its handle",
+                    ]
+                  : []),
+              ].join(" · ")}
         </span>
         <select
           aria-label="Sort cards"
@@ -710,9 +722,9 @@ function Board(props: BoardProps) {
         nodesDraggable={!query}
         nodesFocusable={false}
         elementsSelectable={false}
-        // Above the pane, on the strip, React Flow would scroll the board.
-        autoPanOnNodeDrag={!(dragging === "card" && onStrip)}
+        autoPanOnNodeDrag={autoPan}
         onNodeDragStart={(_e, node) => {
+          setAutoPan(true);
           if (node.type === "groupHeader") {
             const index = order.current.findIndex(
               (section) => section.key === node.data.key,

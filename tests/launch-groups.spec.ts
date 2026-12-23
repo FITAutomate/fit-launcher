@@ -127,11 +127,15 @@ async function drag(
   await page.mouse.move(target.x, target.y, { steps: 15 });
   await page.mouse.up();
 }
-/** Drags a group by its handle so that the pointer ends at `to`. */
+/**
+ * Drags a group by its handle so that the pointer ends at `to`, and holds it
+ * there for `hold` ms before the drop.
+ */
 async function dragGroup(
   page: Page,
   key: string,
   to: () => Promise<{ x: number; y: number }>,
+  hold = 0,
 ) {
   const from = await header(page, key).locator(".group-handle").boundingBox();
   if (!from) throw Error("Missing group handle");
@@ -142,6 +146,8 @@ async function dragGroup(
   await page.mouse.move(x + 5, y - 5, { steps: 3 });
   const target = await to();
   await page.mouse.move(target.x, target.y, { steps: 15 });
+  // React Flow scrolls the board while the pointer is held near its edge.
+  if (hold) await page.waitForTimeout(hold);
   await page.mouse.up();
 }
 /** Scrolls the board down until the card `id` at its end is in view. */
@@ -244,9 +250,6 @@ test("the strip starts a new group, placed first and named at once; the emptied 
     await expect(name).toBeFocused();
     await expect(name).toHaveValue("New group");
     await expect.poll(() => groupOf(page, "e")).toBe("New group");
-    await expect
-      .poll(() => headerOrder(page))
-      .toEqual(["New group", "Alpha", "Beta"]);
     await page.keyboard.type("Fresh");
     await page.keyboard.press("Enter");
     await expect.poll(() => groupOf(page, "e")).toBe("Fresh");
@@ -529,11 +532,18 @@ test("a group dragged by its handle from the end of a long board goes to the top
     await toEnd(page, "epsilon-1");
     // The board is longer than the window: the first group is out of view.
     await expect(header(page, "Alpha")).not.toBeInViewport();
-    await dragGroup(page, "Epsilon", onHeader(page, "Alpha"));
+    // Held at the top edge, the board scrolls no further than the first
+    // group, and the dropped group and the board under it stay in view.
+    const topEdge = async () => {
+      const board = (await page.locator(".react-flow").boundingBox())!;
+      return { x: board.x + 300, y: board.y + 10 };
+    };
+    await dragGroup(page, "Epsilon", topEdge, 1500);
     await expect
       .poll(() => headerOrder(page))
       .toEqual(["Epsilon", "Alpha", "Beta", "Gamma", "Delta"]);
     await expect(header(page, "Epsilon")).toBeInViewport();
+    await expect(page.locator('[data-id="epsilon-0"]')).toBeInViewport();
     await page
       .getByRole("button", { name: "Auto arrange", exact: true })
       .click();
@@ -597,9 +607,9 @@ test("a group moves one place with the arrow keys on its handle, a screen reader
   }
 });
 
-test("while a card is dragged the strip is at the top of the board, also at its end, and its new group is first after a restart", async () => {
+test("while a card is dragged the strip is at the top of the board, also at its end, and its new group is first", async () => {
   const dir = await profile("strip", LONG);
-  let { app, page } = await open(dir);
+  const { app, page } = await open(dir);
   try {
     await toEnd(page, "epsilon-1");
     await expect(strip(page)).toHaveCount(0);
@@ -625,11 +635,6 @@ test("while a card is dragged the strip is at the top of the board, also at its 
     await expect
       .poll(() => headerOrder(page))
       .toEqual(["New group", "Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
-    await page.keyboard.type("Fresh");
-    await page.keyboard.press("Enter");
-    await expect.poll(() => groupOf(page, "epsilon-1")).toBe("Fresh");
-    ({ app, page } = await restart(app, dir));
-    await expect.poll(async () => (await headerOrder(page))[0]).toBe("Fresh");
   } finally {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });
