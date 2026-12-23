@@ -1,0 +1,150 @@
+import { test, expect } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {
+  DEFAULT_SIZE,
+  MIN_SIZE,
+  WINDOW_FILE,
+  clampSize,
+  parseWindowState,
+  placeWindow,
+  readWindowState,
+  writeWindowState,
+  type Rect,
+} from "../src/main/window-state";
+
+// Two fictional screens side by side: a primary one and a second to its right.
+const primary = { workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
+const second = { workArea: { x: 1920, y: 0, width: 1280, height: 984 } };
+const displays = [primary, second];
+const saved = (bounds: Rect, maximized = false) => ({ bounds, maximized });
+const inside = (r: Rect, a: Rect) =>
+  r.x >= a.x &&
+  r.y >= a.y &&
+  r.x + r.width <= a.x + a.width &&
+  r.y + r.height <= a.y + a.height;
+
+test("only a whole saved window is read; anything else gives nothing", () => {
+  const good = saved({ x: 10, y: 20, width: 900, height: 700 }, true);
+  expect(parseWindowState(JSON.stringify(good))).toEqual(good);
+  expect(
+    parseWindowState(JSON.stringify({ ...good, theme: "dark", extra: 1 })),
+  ).toEqual(good);
+  for (const text of [
+    "",
+    "{not json",
+    "null",
+    "[]",
+    JSON.stringify({ bounds: good.bounds }),
+    JSON.stringify({ maximized: false }),
+    JSON.stringify({ ...good, maximized: "yes" }),
+    JSON.stringify({ ...good, bounds: { ...good.bounds, width: "900" } }),
+    JSON.stringify({ ...good, bounds: { ...good.bounds, height: 0 } }),
+    JSON.stringify({ ...good, bounds: { x: 1, y: 2, width: 900 } }),
+  ])
+    expect(parseWindowState(text)).toBeUndefined();
+});
+
+test("a size never goes below the smallest the window allows", () => {
+  expect(clampSize({ width: 300, height: 200 })).toEqual(MIN_SIZE);
+  expect(clampSize({ width: 1000.4, height: 200 })).toEqual({
+    width: 1000,
+    height: MIN_SIZE.height,
+  });
+  expect(
+    clampSize({ width: 300, height: 300 }, { width: 400, height: 250 }),
+  ).toEqual({ width: 400, height: 300 });
+});
+
+test("with nothing saved the window opens at the default size where the system puts it", () => {
+  expect(placeWindow(undefined, displays, primary)).toEqual({
+    size: DEFAULT_SIZE,
+    maximized: false,
+  });
+});
+
+test("a saved place on a connected screen comes back as it was", () => {
+  for (const bounds of [
+    { x: 100, y: 50, width: 900, height: 700 },
+    { x: 2000, y: 40, width: 1000, height: 800 },
+    // Across both screens.
+    { x: 1500, y: 100, width: 1000, height: 700 },
+  ])
+    expect(placeWindow(saved(bounds), displays, primary)).toEqual({
+      bounds,
+      size: { width: bounds.width, height: bounds.height },
+      maximized: false,
+    });
+});
+
+test("a saved size below the minimum comes back at the minimum, in its place", () => {
+  const placed = placeWindow(
+    saved({ x: 100, y: 50, width: 400, height: 300 }),
+    displays,
+    primary,
+  );
+  expect(placed.bounds).toEqual({ x: 100, y: 50, ...MIN_SIZE });
+});
+
+test("a saved place off every screen opens on the main screen, fully visible", () => {
+  for (const bounds of [
+    { x: -100000, y: -100000, width: 900, height: 650 },
+    // A screen that was to the left and is gone.
+    { x: -1500, y: 100, width: 1200, height: 800 },
+    // Title bar above the top of every screen.
+    { x: 100, y: -500, width: 900, height: 650 },
+    // Only a sliver of the title bar on a screen.
+    { x: 1920 + 1280 - 30, y: 100, width: 900, height: 650 },
+  ]) {
+    const placed = placeWindow(saved(bounds), displays, primary);
+    expect(placed.size).toEqual({ width: bounds.width, height: bounds.height });
+    expect(inside(placed.bounds!, primary.workArea)).toBe(true);
+  }
+});
+
+test("an off-screen saved size larger than the main screen fits it, but not below the minimum", () => {
+  const small = { workArea: { x: 0, y: 40, width: 1024, height: 728 } };
+  const placed = placeWindow(
+    saved({ x: 5000, y: 5000, width: 3000, height: 2000 }),
+    [small],
+    small,
+  );
+  expect(placed.bounds).toEqual({ x: 0, y: 40, width: 1024, height: 728 });
+  const tiny = { workArea: { x: 0, y: 0, width: 800, height: 500 } };
+  expect(
+    placeWindow(
+      saved({ x: 5000, y: 5000, width: 3000, height: 2000 }),
+      [tiny],
+      tiny,
+    ).size,
+  ).toEqual(MIN_SIZE);
+});
+
+test("a maximized window stays maximized, on its screen or on the main one", () => {
+  const on = { x: 100, y: 50, width: 900, height: 700 };
+  const off = { x: -100000, y: -100000, width: 900, height: 700 };
+  expect(placeWindow(saved(on, true), displays, primary).maximized).toBe(true);
+  expect(placeWindow(saved(off, true), displays, primary).maximized).toBe(true);
+});
+
+test("the file is written and read back; a missing or broken one gives nothing, with no error", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-window-"));
+  try {
+    expect(readWindowState(dir)).toBeUndefined();
+    const state = saved({ x: -1200, y: 30, width: 900, height: 650 }, true);
+    writeWindowState(dir, state);
+    expect(readWindowState(dir)).toEqual(state);
+    expect(await fs.readdir(dir)).toEqual([WINDOW_FILE]);
+    await fs.writeFile(path.join(dir, WINDOW_FILE), "{not json");
+    expect(readWindowState(dir)).toBeUndefined();
+    // A folder in the file's place cannot be read or replaced; neither throws.
+    await fs.rm(path.join(dir, WINDOW_FILE));
+    await fs.mkdir(path.join(dir, WINDOW_FILE));
+    expect(readWindowState(dir)).toBeUndefined();
+    expect(() => writeWindowState(dir, state)).not.toThrow();
+    expect(await fs.readdir(dir)).toEqual([WINDOW_FILE]);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

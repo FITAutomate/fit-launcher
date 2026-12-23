@@ -7,6 +7,7 @@ import {
   Menu,
   nativeImage,
   nativeTheme,
+  screen,
   shell,
 } from "electron";
 import fs from "node:fs/promises";
@@ -31,6 +32,12 @@ import { detectEditor, launchAction } from "./launch-actions";
 import { portModel, governed } from "./ports";
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
+import {
+  MIN_SIZE,
+  placeWindow,
+  readWindowState,
+  writeWindowState,
+} from "./window-state";
 const dataDir = dataLocation(process.execPath, process.argv, app.isPackaged);
 app.setPath("userData", path.join(dataDir, "session"));
 app.setAppLogsPath(path.join(dataDir, "logs"));
@@ -146,11 +153,15 @@ else {
       nativeTheme.themeSource = store.workspace.theme;
       const backgroundColor = () =>
         nativeTheme.shouldUseDarkColors ? "#0d1320" : "#f4f6fb";
+      const placed = placeWindow(
+        readWindowState(dataDir),
+        screen.getAllDisplays(),
+        screen.getPrimaryDisplay(),
+      );
       win = new BrowserWindow({
-        width: 1350,
-        height: 930,
-        minWidth: 850,
-        minHeight: 600,
+        ...(placed.bounds ?? placed.size),
+        minWidth: MIN_SIZE.width,
+        minHeight: MIN_SIZE.height,
         title: "FIT Launcher",
         backgroundColor: backgroundColor(),
         webPreferences: {
@@ -163,9 +174,22 @@ else {
       nativeTheme.on("updated", () => {
         if (!win.isDestroyed()) win.setBackgroundColor(backgroundColor());
       });
+      if (placed.maximized) win.maximize();
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e) => e.preventDefault());
+      // getNormalBounds: a maximized or minimized window keeps the size and
+      // place it restores to.
+      const saveWindow = () =>
+        writeWindowState(dataDir, {
+          bounds: win.getNormalBounds(),
+          maximized: win.isMaximized(),
+        });
+      win.on("resized", saveWindow);
+      win.on("moved", saveWindow);
+      win.on("maximize", saveWindow);
+      win.on("unmaximize", saveWindow);
       win.on("close", (e) => {
+        saveWindow();
         if (!quitting) {
           e.preventDefault();
           win.hide();
@@ -456,6 +480,10 @@ else {
                 ],
               );
               return;
+            }
+            if (op === "keepOnTop") {
+              win.setAlwaysOnTop(z.boolean().parse(args[0]));
+              return win.isAlwaysOnTop();
             }
             if (op === "quit") {
               app.quit();

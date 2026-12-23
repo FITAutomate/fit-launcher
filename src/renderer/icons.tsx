@@ -1,7 +1,14 @@
 import React from "react";
 
 export type IconName =
-  "launch" | "discovered" | "ports" | "guide" | "settings" | "feedback";
+  | "launch"
+  | "discovered"
+  | "ports"
+  | "guide"
+  | "settings"
+  | "feedback"
+  | "pin"
+  | "pinned";
 
 /** Drawn for this app on a 24 by 24 grid, in the colour of the text. */
 const shapes: Record<IconName, React.ReactNode> = {
@@ -45,6 +52,20 @@ const shapes: Record<IconName, React.ReactNode> = {
     <>
       <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
       <path d="M8 10h8M8 13h5" />
+    </>
+  ),
+  // Off: an outline pin lying at a slant, nothing under its point.
+  pin: (
+    <g transform="rotate(45 12 12)">
+      <path d="M9 3h6M10 3v5l-3 4h10l-3-4V3" />
+      <path d="M12 12v8" />
+    </g>
+  ),
+  // On: the pin stands upright, its head filled, its point in a base line.
+  pinned: (
+    <>
+      <path d="M9 3h6M10 3v5l-3 4h10l-3-4V3z" fill="currentColor" />
+      <path d="M12 12v7M7 21h10" />
     </>
   ),
 };

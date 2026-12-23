@@ -21,6 +21,7 @@ const bridge: Bridge = {
   startup: (...a) => request("startup", ...a),
   feedback: (...a) => request("feedback", ...a),
   quit: () => request("quit"),
+  keepOnTop: (...a) => request("keepOnTop", ...a),
   guideGit: () => request("guideGit"),
   guideCheck: (...a) => request("guideCheck", ...a),
   guideSignIn: () => request("guideSignIn"),

@@ -19,7 +19,7 @@ Published release assets contain the code from their tag. To test newer work bef
 
 ## Three views
 
-The header at the top of the window has two rows. The first holds the search of the page you are on, the board tools of Launch and **+ Add** (Add shortcut or Add directory). The second is the icon bar: Launch, Discovered, Ports and Get a project from GitHub on the left, Settings and Send feedback on the right. Point at the bar or tab into it to see each icon's name. The version shows in the thin line at the bottom of the window.
+The header at the top of the window has two rows. The first holds the search of the page you are on, the board tools of Launch and **+ Add** (Add shortcut or Add directory). The second is the icon bar: Launch, Discovered, Ports and Get a project from GitHub on the left, Keep on top, Settings and Send feedback on the right. Point at the bar or tab into it to see each icon's name. The version shows in the thin line at the bottom of the window.
 
 - **Launch:** your cards on a board you can pan, scroll and zoom. Cards are shown in their groups: each group has a header row with its colour, name and number of cards, and its cards are packed under it. When all cards are in one group there is no header. The first button of a card and the letters in its symbol have the group's colour; the card still shows its group name.
   - **Sort cards:** choose **A to Z** (the default) or **By hand** on the board. The sort is for the cards inside each group only; the groups always stay in the order you give them. In A to Z the cards of a group are sorted by their title, and a card dragged into another group moves there and takes its place by title. In By hand you drag a card to reorder its group, or into another group where it stays where you drop it.
@@ -39,6 +39,8 @@ Card headings use the folder name when an imported title is just its jump comman
 
 Launcher stays open after actions. Closing its window hides it to the tray; click the tray icon to restore it. **Quit** in the tray exits Launcher and leaves your projects running. Start with Windows is optional and off by default.
 
+Launcher opens again at the size and place you left it, maximized if it was. If that place is on a screen that is no longer connected, it opens on the main screen. The size and place are kept in `window.json` in the data folder; they belong to this computer and are not part of a profile export or import. The **Keep on top** pin at the right of the icon bar keeps Launcher above other windows until you press it again; it is off each time Launcher starts.
+
 Use **Appearance** in Settings to choose **System**, **Light** or **Dark**. System is the initial setting and follows Windows app appearance changes while Launcher is open. Light and Dark override Windows. Your choice is saved at once, also if you close Settings with Cancel, with the portable profile, and restored when you reopen Launcher.
 
 Use **Send feedback** in the icon bar to report a problem, idea, question or something that worked well. Choose the app area and impact, then describe it. Launcher opens a pre-filled issue in this repository; review and submit it in your browser using your own GitHub account. It includes only the form fields plus app/Windows version, with no automatic workspace, paths or logs. Oversized messages remain editable so you can shorten the summary and add details on GitHub.
@@ -53,6 +55,7 @@ FIT Launcher/
     workspace.json
     layout.json
     registry.yaml
+    window.json           # size and place of the window on this computer
     backups/
     logs/
     session/

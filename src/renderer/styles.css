@@ -245,10 +245,6 @@ code {
   display: flex;
   gap: 4px;
 }
-/* Room for a Keep on top pin at the end. */
-.icon-group.end {
-  padding-inline-end: 40px;
-}
 .icon-button {
   display: flex;
   flex-direction: column;
@@ -265,13 +261,14 @@ code {
   background: light-dark(#eef2fa, #1c283c);
   border-color: transparent;
 }
-/* The open page: colour, a bar under its icon and a heavier word. */
-.icon-button[aria-current="page"] {
+/* The open page, or a toggle that is on (whose icon also changes shape):
+   colour, a bar under its icon and a heavier word. */
+.icon-button:is([aria-current="page"], [aria-pressed="true"]) {
   color: light-dark(#243f84, #eef1ff);
   background: light-dark(#e6edfc, #22304e);
   font-weight: 600;
 }
-.icon-button[aria-current="page"] svg {
+.icon-button:is([aria-current="page"], [aria-pressed="true"]) svg {
   box-shadow: 0 3px 0 currentColor;
 }
 .icon-word {
