@@ -26,7 +26,7 @@ import {
   type AppState,
   type ImportPreview,
 } from "../shared/schema";
-import { discover, gitRemote } from "./discovery";
+import { discover, folderKey, gitRemote } from "./discovery";
 import { detectEditor, launchAction } from "./launch-actions";
 import { portModel, governed } from "./ports";
 import { validateTransfer } from "./profile";
@@ -265,6 +265,18 @@ else {
               const selected = result.canceled ? null : result.filePaths[0];
               if (selected) pickedSources.add(selected);
               return selected;
+            }
+            if (op === "folderKeys") {
+              const paths = z
+                .array(z.string().max(32767))
+                .max(10000)
+                .parse(args[0]);
+              return await Promise.all(
+                paths.map(async (p): Promise<[string, string]> => [
+                  p,
+                  await folderKey(p),
+                ]),
+              );
             }
             if (op === "scan") {
               scanController?.abort();

@@ -23,7 +23,10 @@ const exists = (p: string) =>
     () => false,
   );
 
-async function fixture(name: string, { slow = false } = {}) {
+async function fixture(
+  name: string,
+  { slow = false, checkoutFails = false } = {},
+) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), `fit-guide-${name}-`));
   const remote = path.join(temp, "remote");
   const parent = path.join(temp, "Parent");
@@ -36,6 +39,10 @@ async function fixture(name: string, { slow = false } = {}) {
   git(["init", "-q", "--bare", path.join(remote, "empty-project")]);
   git(["init", "-q", work]);
   await fs.writeFile(path.join(work, "README.md"), "Fictional sample\n");
+  // A required filter that always fails: the check finds the project, and the
+  // download then fails while Git checks out its files.
+  if (checkoutFails)
+    await fs.writeFile(path.join(work, ".gitattributes"), "* filter=broken\n");
   git(["add", "."], work);
   git(
     [
@@ -66,7 +73,10 @@ async function fixture(name: string, { slow = false } = {}) {
     `[url "${pathToFileURL(remote).href}/"]\n\tinsteadOf = ${owner}\n` +
       // Global configuration is protected, so Git honours this hook. It holds
       // the download open long enough to cancel it.
-      (slow ? '[uploadpack]\n\tpackObjectsHook = "sleep 60; git"\n' : ""),
+      (slow ? '[uploadpack]\n\tpackObjectsHook = "sleep 60; git"\n' : "") +
+      (checkoutFails
+        ? '[filter "broken"]\n\tsmudge = false\n\trequired = true\n'
+        : ""),
   );
   return {
     temp,
@@ -361,6 +371,75 @@ test("a folder that is taken is not written into, and closing the guide then cha
     expect(asked).toEqual([]);
     expect(await fs.readdir(taken)).toEqual(["notes.txt"]);
     expect(await launches(f.data)).toEqual([]);
+  } finally {
+    await app.close();
+    await fs.rm(f.temp, { recursive: true, force: true });
+  }
+});
+
+test("a download that fails after GitHub found the project says something went wrong, with Git's message in Details", async () => {
+  const f = await fixture("checkout", { checkoutFails: true });
+  const { app, page } = await start(f.data, f.env);
+  try {
+    await page
+      .locator(".empty")
+      .getByRole("button", { name: "Get a project from GitHub" })
+      .click();
+    const guide = await toPlace(page, sample);
+    await choose(app, f.parent);
+    await guide.getByRole("button", { name: "Choose folder…" }).click();
+    await guide.getByRole("button", { name: "Download", exact: true }).click();
+    const status = (i: number) =>
+      guide.getByRole("listitem").nth(i).locator(".guide-status");
+    const alert = guide.getByRole("alert");
+    await expect(status(4)).toHaveText("Problem");
+    await expect(alert).toContainText(
+      "Something went wrong. Try again; Details shows what Git said.",
+    );
+    await expect(alert).not.toContainText(/sign in|did not find/i);
+    await alert.getByText("Details", { exact: true }).click();
+    await expect(alert.locator("pre")).toContainText("smudge filter");
+    for (const name of ["Download again", "Choose another folder"])
+      await expect(guide.getByRole("button", { name })).toBeVisible();
+    await expect(status(1)).toHaveText("Done");
+    expect(await exists(path.join(f.parent, "sample-project"))).toBe(false);
+    expect(await launches(f.data)).toEqual([]);
+  } finally {
+    await app.close();
+    await fs.rm(f.temp, { recursive: true, force: true });
+  }
+});
+
+test("a project that GitHub refuses at the download goes back to step 3, where the sign-in is", async () => {
+  const f = await fixture("gone");
+  const { app, page } = await start(f.data, f.env);
+  try {
+    await page
+      .locator(".empty")
+      .getByRole("button", { name: "Get a project from GitHub" })
+      .click();
+    const guide = await toPlace(page, sample);
+    await choose(app, f.parent);
+    await guide.getByRole("button", { name: "Choose folder…" }).click();
+    // The project disappears between the check and the download.
+    await fs.rm(path.join(f.temp, "remote", "sample-project"), {
+      recursive: true,
+      force: true,
+    });
+    await guide.getByRole("button", { name: "Download", exact: true }).click();
+    const status = (i: number) =>
+      guide.getByRole("listitem").nth(i).locator(".guide-status");
+    await expect(guide.getByRole("alert")).toContainText(
+      "GitHub did not find this project",
+    );
+    await expect(status(2)).toHaveText("Your turn");
+    await expect(
+      guide.getByRole("button", { name: "Sign in to GitHub" }),
+    ).toBeVisible();
+    await expect(
+      guide.getByRole("button", { name: "Download again" }),
+    ).toHaveCount(0);
+    expect(await exists(path.join(f.parent, "sample-project"))).toBe(false);
   } finally {
     await app.close();
     await fs.rm(f.temp, { recursive: true, force: true });

@@ -26,6 +26,8 @@ export interface Bridge {
   pick(
     kind: "folder" | "editor" | "registry" | "shortcuts",
   ): Promise<string | null>;
+  /** Each path with its `folderKey`: one key for every path to one folder. */
+  folderKeys(paths: string[]): Promise<[string, string][]>;
   scan(): Promise<Discovery[]>;
   cancelScan(): Promise<void>;
   launch(id: string, action: Action): Promise<void>;

@@ -139,14 +139,23 @@ export function classifyRemote(run: GitRun): "offline" | "refused" {
     ? "offline"
     : "refused";
 }
+// What Git prints when the remote refused the project: not there, private, or
+// no access. The last two are its words for a file:// or ssh remote.
+const refusedByRemote =
+  /Repository not found|repository '[^']*' not found|Authentication failed|could not read (?:Username|Password)|terminal prompts disabled|returned error: 40[134]\b|does not appear to be a git repository|Could not read from remote repository/i;
+/**
+ * The check has already found the project, so a download is refused only when
+ * Git says the remote refused it. Any other failure is failed, with Details.
+ */
 export function classifyClone(
   run: GitRun,
-): "offline" | "refused" | "disk-full" | "no-permission" {
+): "offline" | "refused" | "disk-full" | "no-permission" | "failed" {
   if (/No space left|not enough space|disk quota/i.test(run.stderr))
     return "disk-full";
   if (/Permission denied|Access is denied/i.test(run.stderr))
     return "no-permission";
-  return classifyRemote(run);
+  if (classifyRemote(run) === "offline") return "offline";
+  return refusedByRemote.test(run.stderr) ? "refused" : "failed";
 }
 export function signInCancelled(run: GitRun) {
   return /cancel/i.test(run.stderr);
