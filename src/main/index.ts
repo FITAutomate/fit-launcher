@@ -30,6 +30,7 @@ import { discover, gitRemote } from "./discovery";
 import { detectEditor, launchAction } from "./launch-actions";
 import { portModel, governed } from "./ports";
 import { validateTransfer } from "./profile";
+import { createGuide } from "./project-guide";
 const dataDir = dataLocation(process.execPath, process.argv, app.isPackaged);
 app.setPath("userData", path.join(dataDir, "session"));
 app.setAppLogsPath(path.join(dataDir, "logs"));
@@ -37,6 +38,19 @@ let win: BrowserWindow;
 let tray: Tray;
 let quitting = false;
 const store = new Store(dataDir);
+const guide = createGuide({
+  store,
+  chooseFolder: async () => {
+    const result = await dialog.showOpenDialog(win, {
+      properties: ["openDirectory", "createDirectory"],
+    });
+    return result.canceled ? null : result.filePaths[0] || null;
+  },
+});
+const guidePages = {
+  "git-download": "https://git-scm.com/downloads/win",
+  "git-for-windows": "https://gitforwindows.org/",
+};
 const resources = () =>
   app.isPackaged
     ? process.resourcesPath
@@ -413,6 +427,24 @@ else {
               });
               return await state();
             }
+            if (op === "guideGit") return await guide.git();
+            if (op === "guideCheck") return await guide.check(args[0]);
+            if (op === "guideSignIn") return await guide.signIn();
+            if (op === "guidePlace") return await guide.place();
+            if (op === "guideDownload") return await guide.download();
+            if (op === "guideUseExisting") return await guide.useExisting();
+            if (op === "guideCancel") {
+              await guide.cancel();
+              return;
+            }
+            if (op === "guideOpen") {
+              await shell.openExternal(
+                guidePages[
+                  z.enum(["git-download", "git-for-windows"]).parse(args[0])
+                ],
+              );
+              return;
+            }
             if (op === "quit") {
               app.quit();
               return;
@@ -430,8 +462,15 @@ else {
       dialog.showErrorBox("FIT Launcher", String(e));
       app.exit(1);
     });
-  app.on("before-quit", () => {
+  app.on("before-quit", (e) => {
     quitting = true;
+    // Quitting during a download stops Git and removes the unfinished folder
+    // before Launcher exits.
+    const stopping = guide.cancel();
+    if (stopping) {
+      e.preventDefault();
+      void stopping.finally(() => app.quit());
+    }
   });
   app.on("window-all-closed", () => {});
 }

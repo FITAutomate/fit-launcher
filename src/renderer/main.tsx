@@ -14,12 +14,14 @@ import Discovered from "./Discovered";
 import Ports from "./Ports";
 import Settings from "./Settings";
 import Feedback from "./Feedback";
+import ProjectGuide from "./ProjectGuide";
 import { ShortcutEditor } from "./ui";
 import "./styles.css";
 function App() {
   const [state, setState] = React.useState<AppState | null>(null),
     [tab, setTab] = React.useState<"Launch" | "Discovered" | "Ports">("Launch"),
     [feedback, setFeedback] = React.useState(false),
+    [guide, setGuide] = React.useState(false),
     [query, setQuery] = React.useState(""),
     [settings, setSettings] = React.useState(false),
     [themeSaving, setThemeSaving] = React.useState(false),
@@ -165,6 +167,9 @@ function App() {
               <option value="dark">Dark</option>
             </select>
           </label>
+          <button onClick={() => setGuide(true)}>
+            Get a project from GitHub
+          </button>
           <button
             onClick={() => {
               setWizard(false);
@@ -229,6 +234,7 @@ function App() {
               commitLayout={commitLayout}
               query={query}
               edit={(entry) => setEditing({ entry })}
+              onGuide={() => setGuide(true)}
             />
           ) : tab === "Discovered" ? (
             <Discovered
@@ -253,6 +259,21 @@ function App() {
           {...common}
           wizard={wizard}
           onClose={() => setSettings(false)}
+          onGuide={() => {
+            setSettings(false);
+            setGuide(true);
+          }}
+        />
+      )}
+      {guide && (
+        <ProjectGuide
+          refresh={refresh}
+          onClose={() => setGuide(false)}
+          onShowLaunch={() => {
+            setGuide(false);
+            setTab("Launch");
+            setQuery("");
+          }}
         />
       )}
       {feedback && (

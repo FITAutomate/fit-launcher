@@ -47,7 +47,8 @@ export default function Settings({
   notify,
   onClose,
   wizard = false,
-}: Common & { onClose: () => void; wizard?: boolean }) {
+  onGuide,
+}: Common & { onClose: () => void; wizard?: boolean; onGuide?: () => void }) {
   const [draft, setDraft] = React.useState<Workspace>(
     structuredClone(state.workspace),
   );
@@ -111,6 +112,11 @@ export default function Settings({
             ? "Choose where your projects live. You can change these settings anytime."
             : "App files and your personal workspace data stay separate."}
         </p>
+        {wizard && onGuide && (
+          <button type="button" onClick={onGuide}>
+            Get a project from GitHub
+          </button>
+        )}
         <div className="setting-head">
           <h3>Directories to scan</h3>
           <Help topic="Directories to scan">

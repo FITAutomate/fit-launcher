@@ -20,5 +20,13 @@ const bridge: Bridge = {
   startup: (...a) => request("startup", ...a),
   feedback: (...a) => request("feedback", ...a),
   quit: () => request("quit"),
+  guideGit: () => request("guideGit"),
+  guideCheck: (...a) => request("guideCheck", ...a),
+  guideSignIn: () => request("guideSignIn"),
+  guidePlace: () => request("guidePlace"),
+  guideDownload: () => request("guideDownload"),
+  guideUseExisting: () => request("guideUseExisting"),
+  guideCancel: () => request("guideCancel"),
+  guideOpen: (...a) => request("guideOpen", ...a),
 };
 contextBridge.exposeInMainWorld("launcher", bridge);

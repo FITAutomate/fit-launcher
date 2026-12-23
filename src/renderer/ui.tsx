@@ -1,7 +1,7 @@
 import React from "react";
 import type { AppState, Workspace, Launch, Discovery } from "../shared/schema";
 import { folderTitle, shortcutTitle } from "../shared/shortcut-title";
-import { containingRoot } from "../shared/root-cards";
+import { launchFor } from "../shared/root-cards";
 export interface Common {
   state: AppState;
   save: (workspace: Workspace) => Promise<void>;
@@ -25,9 +25,18 @@ export function Modal({
     <dialog
       ref={ref}
       onCancel={(e) => {
-        // A nested dialog's Esc must not also close the dialog under it.
+        // A nested dialog's Esc must not also close the dialog under it, and
+        // onClose decides whether this one closes.
         e.stopPropagation();
+        e.preventDefault();
         onClose();
+      }}
+      onClose={() => {
+        // Chromium can close a dialog natively on a repeated Esc even when
+        // its cancel is refused. The dialog stays open while it is mounted;
+        // onClose decides when it goes.
+        if (ref.current?.isConnected && !ref.current.open)
+          ref.current.showModal();
       }}
     >
       <header className="modal-head">
@@ -163,17 +172,13 @@ export function ShortcutEditor({
     setBusy(true);
     setError("");
     try {
-      const match = containingRoot(state.workspace.roots, folder);
-      const item: Launch = {
+      const item = launchFor(state.workspace.roots, folder, {
         id: entry?.id || crypto.randomUUID(),
         label: label.trim(),
         group: group.trim() || "My projects",
-        ...(match
-          ? { rootId: match.root.id, relativePath: match.relativePath }
-          : { absolutePath: folder }),
         ...(alias ? { shellName: alias } : {}),
         ...(github ? { githubUrl: github } : {}),
-      };
+      });
       await save({
         ...state.workspace,
         launches: entry

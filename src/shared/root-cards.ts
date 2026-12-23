@@ -34,6 +34,24 @@ export function containingRoot(
 }
 
 /**
+ * A card for the folder: tied to the deepest root that holds it, or a plain
+ * folder bookmark when no root does.
+ */
+export function launchFor(
+  roots: Root[],
+  folder: string,
+  fields: Omit<Launch, "rootId" | "relativePath" | "absolutePath">,
+): Launch {
+  const match = containingRoot(roots, folder);
+  return {
+    ...fields,
+    ...(match
+      ? { rootId: match.root.id, relativePath: match.relativePath }
+      : { absolutePath: folder }),
+  };
+}
+
+/**
  * A root's cards: those added from it, and the plain bookmarks whose folder
  * it is the deepest root of. A card tied to another root is never one of them.
  */
