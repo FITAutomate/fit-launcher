@@ -126,11 +126,13 @@ test("a window left at the smallest size opens at it again, and a smaller saved 
     });
     await app.close();
     ({ app } = await open(dir));
-    expect(await sizes(app)).toEqual({
-      outer: min,
-      content: [MIN_WINDOW.width, MIN_WINDOW.height],
-      min,
-    });
+    await expect
+      .poll(() => sizes(app))
+      .toEqual({
+        outer: min,
+        content: [MIN_WINDOW.width, MIN_WINDOW.height],
+        min,
+      });
     await app.close();
     await fs.writeFile(
       path.join(dir, "window.json"),
@@ -140,11 +142,13 @@ test("a window left at the smallest size opens at it again, and a smaller saved 
       }),
     );
     ({ app } = await open(dir));
-    expect(await sizes(app)).toEqual({
-      outer: min,
-      content: [MIN_WINDOW.width, MIN_WINDOW.height],
-      min,
-    });
+    await expect
+      .poll(() => sizes(app))
+      .toEqual({
+        outer: min,
+        content: [MIN_WINDOW.width, MIN_WINDOW.height],
+        min,
+      });
   } finally {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });

@@ -149,13 +149,7 @@ else {
       nativeTheme.themeSource = store.workspace.theme;
       const backgroundColor = () =>
         nativeTheme.shouldUseDarkColors ? "#0d1320" : "#f4f6fb";
-      // MIN_WINDOW is a content size. With useContentSize, Electron keeps it
-      // as the minimum of the content and works out the outer minimum from
-      // the frame and the menu bar itself, the same on every start.
       win = new BrowserWindow({
-        useContentSize: true,
-        minWidth: MIN_WINDOW.width,
-        minHeight: MIN_WINDOW.height,
         show: false,
         title: "FIT Launcher",
         backgroundColor: backgroundColor(),
@@ -166,14 +160,37 @@ else {
           sandbox: true,
         },
       });
-      // window.json holds outer bounds, so the place is worked out against
-      // the outer minimum.
-      const [minWidth, minHeight] = win.getMinimumSize();
+      // The smallest window. MIN_WINDOW is a content size; the minimum is set
+      // on the outer size, which adds what the frame and the menu bar take.
+      // The menu bar is not always laid out yet when the window is made or
+      // first painted, so this runs again when it is painted and each time
+      // the content is laid out, and a window below the new minimum grows to
+      // it.
+      const minimum = () => {
+        const [outerWidth, outerHeight] = win.getSize();
+        const [contentWidth, contentHeight] = win.getContentSize();
+        return {
+          width: MIN_WINDOW.width + outerWidth - contentWidth,
+          height: MIN_WINDOW.height + outerHeight - contentHeight,
+        };
+      };
+      const fitMinimum = () => {
+        const min = minimum();
+        win.setMinimumSize(min.width, min.height);
+        const [width, height] = win.getSize();
+        if (width < min.width || height < min.height)
+          win.setSize(Math.max(width, min.width), Math.max(height, min.height));
+      };
+      fitMinimum();
+      win.once("ready-to-show", fitMinimum);
+      win.contentView.on("bounds-changed", fitMinimum);
+      // window.json holds outer bounds, so it is placed against the outer
+      // minimum.
       const placed = placeWindow(
         readWindowState(dataDir),
         screen.getAllDisplays(),
         screen.getPrimaryDisplay(),
-        { width: minWidth, height: minHeight },
+        minimum(),
       );
       win.setBounds(placed.bounds);
       win.show();
