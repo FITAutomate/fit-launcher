@@ -135,6 +135,65 @@ export function placeWindow(
   };
 }
 
+/**
+ * What a window did that can change what is saved. "resized" is the end of
+ * a resize by the person; "moved" the end of a move by the person; "close"
+ * the window being closed, which also follows a snap or a move from the
+ * keyboard, as those end no drag.
+ */
+export type WindowEvent =
+  "resized" | "moved" | "maximize" | "unmaximize" | "close";
+
+/**
+ * What is saved, and the size the window reported for the saved size. At
+ * display scales that are not whole numbers Windows gives a window a few
+ * pixels more than the size asked for, so the reported size is not the
+ * saved size, and saving it would grow the window a little with each write.
+ */
+export type Tracked = { saved: Saved; reported: Size };
+
+/** More than rounding: a snap or a resize by the person. */
+const SLACK = 8;
+
+/**
+ * The next saved state. Only a resize by the person changes the width and
+ * the height; a move changes the place only; maximize and restore change
+ * the flag only. On close the place is taken, and the size only when it
+ * differs from the reported size by more than rounding.
+ */
+export function nextWindowState(
+  tracked: Tracked,
+  event: WindowEvent,
+  now: Rect,
+): Tracked {
+  const { saved } = tracked;
+  const resized = (): Tracked => ({
+    saved: { ...saved, bounds: now },
+    reported: { width: now.width, height: now.height },
+  });
+  const moved = (): Tracked => ({
+    ...tracked,
+    saved: { ...saved, bounds: { ...saved.bounds, x: now.x, y: now.y } },
+  });
+  switch (event) {
+    case "resized":
+      return resized();
+    case "moved":
+      return moved();
+    case "maximize":
+    case "unmaximize":
+      return {
+        ...tracked,
+        saved: { ...saved, maximized: event === "maximize" },
+      };
+    case "close":
+      return Math.abs(now.width - tracked.reported.width) > SLACK ||
+        Math.abs(now.height - tracked.reported.height) > SLACK
+        ? resized()
+        : moved();
+  }
+}
+
 /** A missing or unreadable file means the default size, with no error. */
 export function readWindowState(dir: string): Saved | undefined {
   try {

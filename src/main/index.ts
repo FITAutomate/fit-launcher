@@ -33,7 +33,14 @@ import { portModel, governed } from "./ports";
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
 import { MIN_WINDOW } from "../shared/board-size";
-import { placeWindow, readWindowState, writeWindowState } from "./window-state";
+import {
+  nextWindowState,
+  placeWindow,
+  readWindowState,
+  writeWindowState,
+  type Tracked,
+  type WindowEvent,
+} from "./window-state";
 const dataDir = dataLocation(process.execPath, process.argv, app.isPackaged);
 app.setPath("userData", path.join(dataDir, "session"));
 app.setAppLogsPath(path.join(dataDir, "logs"));
@@ -149,7 +156,19 @@ else {
       nativeTheme.themeSource = store.workspace.theme;
       const backgroundColor = () =>
         nativeTheme.shouldUseDarkColors ? "#0d1320" : "#f4f6fb";
+      // The saved bounds go to the constructor: one setBounds after it lands
+      // at the wrong size on a screen whose scale differs from the main one.
+      // The minimum that the place is fitted to here is MIN_WINDOW, a content
+      // size and so below the outer minimum; fitMinimum below grows a window
+      // that is smaller than the real one.
+      const placed = placeWindow(
+        readWindowState(dataDir),
+        screen.getAllDisplays(),
+        screen.getPrimaryDisplay(),
+        MIN_WINDOW,
+      );
       win = new BrowserWindow({
+        ...placed.bounds,
         show: false,
         title: "FIT Launcher",
         backgroundColor: backgroundColor(),
@@ -166,71 +185,51 @@ else {
       // first painted, so this runs again when it is painted and each time
       // the content is laid out, and a window below the new minimum grows to
       // it.
-      const minimum = () => {
+      const fitMinimum = () => {
         const [outerWidth, outerHeight] = win.getSize();
         const [contentWidth, contentHeight] = win.getContentSize();
-        return {
+        const min = {
           width: MIN_WINDOW.width + outerWidth - contentWidth,
           height: MIN_WINDOW.height + outerHeight - contentHeight,
         };
-      };
-      const fitMinimum = () => {
-        const min = minimum();
         win.setMinimumSize(min.width, min.height);
-        const [width, height] = win.getSize();
-        if (width < min.width || height < min.height)
-          win.setSize(Math.max(width, min.width), Math.max(height, min.height));
+        if (outerWidth < min.width || outerHeight < min.height)
+          win.setSize(
+            Math.max(outerWidth, min.width),
+            Math.max(outerHeight, min.height),
+          );
       };
       fitMinimum();
       win.once("ready-to-show", fitMinimum);
       win.contentView.on("bounds-changed", fitMinimum);
-      // window.json holds outer bounds, so it is placed against the outer
-      // minimum.
-      const placed = placeWindow(
-        readWindowState(dataDir),
-        screen.getAllDisplays(),
-        screen.getPrimaryDisplay(),
-        minimum(),
-      );
-      win.setBounds(placed.bounds);
       win.show();
       if (placed.maximized) win.maximize();
-      // What the window opened with, read back after Windows has placed it:
-      // at some display scales it gives a window slightly more than the size
-      // asked for. Compared with this, a window nobody touched writes
-      // nothing, so it does not grow with each start.
-      let saved = JSON.stringify({
-        bounds: win.getNormalBounds(),
-        maximized: placed.maximized,
-      });
+      // What is saved, and the size the window reported for it; see
+      // nextWindowState. A window nobody touched writes nothing.
+      const { width, height } = win.getNormalBounds();
+      let tracked: Tracked = { saved: placed, reported: { width, height } };
       nativeTheme.on("updated", () => {
         if (!win.isDestroyed()) win.setBackgroundColor(backgroundColor());
       });
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e) => e.preventDefault());
-      // Written when the size, the place or maximized differ from what was
-      // last saved, at the end of a drag, on maximize or restore, and on
-      // close, which also catches a snap or a move from the keyboard.
-      // getNormalBounds: a maximized window keeps the size and place it
-      // restores to. A minimized window reports itself as not maximized, so
-      // it keeps the state saved before it was minimized.
-      const saveWindow = () => {
+      // A minimized window reports itself as not maximized, so it changes
+      // nothing. getNormalBounds: a maximized window keeps the size and place
+      // it restores to.
+      const saveWindow = (event: WindowEvent) => {
         if (win.isMinimized()) return;
-        const state = {
-          bounds: win.getNormalBounds(),
-          maximized: win.isMaximized(),
-        };
-        const text = JSON.stringify(state);
-        if (text === saved) return;
-        saved = text;
-        writeWindowState(dataDir, state);
+        const next = nextWindowState(tracked, event, win.getNormalBounds());
+        const changed =
+          JSON.stringify(next.saved) !== JSON.stringify(tracked.saved);
+        tracked = next;
+        if (changed) writeWindowState(dataDir, next.saved);
       };
-      win.on("resized", saveWindow);
-      win.on("moved", saveWindow);
-      win.on("maximize", saveWindow);
-      win.on("unmaximize", saveWindow);
+      win.on("resized", () => saveWindow("resized"));
+      win.on("moved", () => saveWindow("moved"));
+      win.on("maximize", () => saveWindow("maximize"));
+      win.on("unmaximize", () => saveWindow("unmaximize"));
       win.on("close", (e) => {
-        saveWindow();
+        saveWindow("close");
         if (!quitting) {
           e.preventDefault();
           win.hide();
