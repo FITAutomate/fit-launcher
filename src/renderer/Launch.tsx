@@ -291,7 +291,7 @@ function Board(props: BoardProps) {
   const layout = React.useRef(state.layout);
   // My order. layout.json keeps it as `positions` (see positionsFor).
   const order = React.useRef<MyOrder>(
-    reconcile(orderFromPositions(launches, state.layout.positions), launches),
+    orderFromPositions(launches, state.layout.positions),
   );
   const container = React.useRef<HTMLDivElement>(null);
   const strip = React.useRef<HTMLDivElement>(null);

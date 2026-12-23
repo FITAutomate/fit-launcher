@@ -272,6 +272,90 @@ test("the strip starts a new group, placed first and named at once; the emptied 
   }
 });
 
+/** Saves card `id` with `group` through the Edit dialog. */
+async function editGroup(page: Page, id: string, group: string) {
+  await page
+    .locator(`[data-id="${id}"]`)
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  await page.getByLabel("Group", { exact: true }).fill(group);
+  await page
+    .getByRole("button", { name: "Save shortcut", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+/** The group whose saved card comes first, top to bottom. */
+const savedFirstGroup = async (dir: string) => {
+  const positions: Record<string, { x: number; y: number }> = (
+    await savedLayout(dir)
+  ).positions;
+  const [first] = Object.entries(positions).sort(
+    ([, p], [, q]) => p.y - q.y || p.x - q.x,
+  );
+  return first?.[0];
+};
+
+test("a new group typed in Edit starts first, also after a restart; an existing group typed in Edit keeps the group order", async () => {
+  const dir = await profile("edit-group");
+  let { app, page } = await open(dir);
+  try {
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await editGroup(page, "c", "Alpha");
+    await expect.poll(() => groupOf(page, "c")).toBe("Alpha");
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await editGroup(page, "e", "Fresh");
+    await expect.poll(() => groupOf(page, "e")).toBe("Fresh");
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Fresh", "Alpha", "Beta"]);
+    // The layout is written after the workspace; restart once it has.
+    await expect.poll(() => savedFirstGroup(dir)).toBe("e");
+    ({ app, page } = await restart(app, dir));
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Fresh", "Alpha", "Beta"]);
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a shortcut added with a new group starts first", async () => {
+  const dir = await profile("add-group");
+  let { app, page } = await open(dir);
+  try {
+    await page.getByRole("button", { name: "+ Add", exact: true }).click();
+    await page
+      .locator(".add-menu")
+      .getByRole("button", { name: "Add shortcut", exact: true })
+      .click();
+    await page.getByLabel("Name", { exact: true }).fill("Added project");
+    await page.getByLabel("Folder", { exact: true }).fill(dir);
+    await page.getByLabel("Group", { exact: true }).fill("Fresh");
+    await page
+      .getByRole("button", { name: "Save shortcut", exact: true })
+      .click();
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Fresh", "Alpha", "Beta", "Gamma"]);
+    const added = (await state(page)).workspace.launches.find(
+      (card) => card.label === "Added project",
+    )!;
+    await expect.poll(() => savedFirstGroup(dir)).toBe(added.id);
+    ({ app, page } = await restart(app, dir));
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Fresh", "Alpha", "Beta", "Gamma"]);
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("six cards in one group show no header and pack as before", async () => {
   const cards = Array.from({ length: 6 }, (_, i) => ({
     id: `card-${i}`,

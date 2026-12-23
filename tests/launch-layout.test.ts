@@ -53,7 +53,7 @@ test("an earlier layout becomes My order: groups by first card, order kept insid
   ]);
 });
 
-test("reconcile drops removed cards and puts moved and new cards at the end of their group", () => {
+test("reconcile drops removed cards, puts moved and new cards at the end of their group, and starts a new group first", () => {
   const order: MyOrder = [
     { key: "Alpha", ids: ["a", "b"] },
     { key: "Beta", ids: ["c", "d"] },
@@ -68,10 +68,100 @@ test("reconcile drops removed cards and puts moved and new cards at the end of t
     card("g", "Alpha"),
   ]);
   expect(ids(next)).toEqual([
+    ["Delta", "f"],
     ["Alpha", "b", "g"],
     ["Beta", "c", "d", "a"],
-    ["Delta", "f"],
   ]);
+});
+
+const three: MyOrder = [
+  { key: "Alpha", ids: ["a", "b"] },
+  { key: "Beta", ids: ["c"] },
+  { key: "Gamma", ids: ["e"] },
+];
+const threeCards = [
+  card("a", "Alpha"),
+  card("b", "Alpha"),
+  card("c", "Beta"),
+  card("e", "Gamma"),
+];
+const regroup = (id: string, group: string) =>
+  threeCards.map((entry) => (entry.id === id ? card(id, group) : entry));
+
+test("a card moved into an existing group joins its end and the group order stays", () => {
+  expect(ids(reconcile(three, regroup("a", "Gamma")))).toEqual([
+    ["Alpha", "b"],
+    ["Beta", "c"],
+    ["Gamma", "e", "a"],
+  ]);
+});
+
+test("a card that leaves and empties its group leaves the other groups in order", () => {
+  expect(ids(reconcile(three, regroup("c", "Alpha")))).toEqual([
+    ["Alpha", "a", "b", "c"],
+    ["Gamma", "e"],
+  ]);
+});
+
+test("a lone card given a new group starts that group first and its old group goes", () => {
+  expect(ids(reconcile(three, regroup("c", "Fresh")))).toEqual([
+    ["Fresh", "c"],
+    ["Alpha", "a", "b"],
+    ["Gamma", "e"],
+  ]);
+});
+
+test("new groups that arrive together all start first, in the order of their first cards", () => {
+  const next = reconcile(three, [
+    ...threeCards,
+    card("x", "Second"),
+    card("y", "First"),
+    card("z", "Second"),
+  ]);
+  expect(ids(next)).toEqual([
+    ["Second", "x", "z"],
+    ["First", "y"],
+    ["Alpha", "a", "b"],
+    ["Beta", "c"],
+    ["Gamma", "e"],
+  ]);
+});
+
+test("from an empty order, groups come in the order of their first cards", () => {
+  expect(
+    ids(
+      reconcile([], [card("a", "Beta"), card("b", "Alpha"), card("c", "Beta")]),
+    ),
+  ).toEqual([
+    ["Beta", "a", "c"],
+    ["Alpha", "b"],
+  ]);
+});
+
+test("a card without a saved position joins the end of its group, or starts a new group first", () => {
+  const order = orderFromPositions(
+    [
+      card("d", "Delta"),
+      card("a", "Alpha"),
+      card("late", "Beta"),
+      card("b", "Beta"),
+    ],
+    { a: { x: 0, y: 0 }, b: { x: 0, y: 300 } },
+  );
+  expect(ids(order)).toEqual([
+    ["Delta", "d"],
+    ["Alpha", "a"],
+    ["Beta", "b", "late"],
+  ]);
+});
+
+test("a group just started first is still first after it is saved and read back", () => {
+  const next = reconcile(three, regroup("e", "Fresh"));
+  const cards = regroup("e", "Fresh");
+  expect(ids(orderFromPositions(cards, positionsFor(next, grid)))).toEqual(
+    ids(next),
+  );
+  expect(next[0].key).toBe("Fresh");
 });
 
 const mixed: MyOrder = [
