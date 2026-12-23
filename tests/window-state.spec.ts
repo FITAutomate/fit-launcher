@@ -7,6 +7,7 @@ import {
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { MIN_WINDOW } from "../src/shared/board-size";
 
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -41,6 +42,22 @@ const maximized = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].isMaximized(),
   );
+/** Sets the bounds and ends as a drag by the person ends, with "resized". */
+const leave = (app: ElectronApplication, bounds: Rect) =>
+  app.evaluate(({ BrowserWindow }, bounds) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setBounds(bounds);
+    win.emit("resized");
+  }, bounds);
+const sizes = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    return {
+      outer: win.getSize(),
+      content: win.getContentSize(),
+      min: win.getMinimumSize(),
+    };
+  });
 const inside = (r: Rect, a: Rect) =>
   r.x >= a.x &&
   r.y >= a.y &&
@@ -54,16 +71,70 @@ test("the window opens again at the size and place it was left", async () => {
     const area = await workArea(app);
     // Inside the primary screen, which is small on the CI desktop.
     const left = { x: area.x + 40, y: area.y + 30, width: 900, height: 650 };
-    await app.evaluate(
-      ({ BrowserWindow }, bounds) =>
-        BrowserWindow.getAllWindows()[0].setBounds(bounds),
-      left,
-    );
+    await leave(app, left);
     await expect.poll(() => normalBounds(app)).toEqual(left);
     await app.close();
     ({ app } = await open(dir));
     expect(await normalBounds(app)).toEqual(left);
     expect(await maximized(app)).toBe(false);
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a start and a quit with no move and no resize leave the window file as it was", async () => {
+  const text = JSON.stringify({
+    bounds: { x: 60, y: 20, width: 700, height: 680 },
+    maximized: false,
+  });
+  const dir = await profile(text);
+  try {
+    for (let i = 0; i < 3; i++) {
+      const { app } = await open(dir);
+      await app.close();
+      expect(await fs.readFile(path.join(dir, "window.json"), "utf8")).toBe(
+        text,
+      );
+    }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a window left at the smallest size opens at it again, and a smaller saved size opens at it too", async () => {
+  const dir = await profile();
+  let { app } = await open(dir);
+  try {
+    const area = await workArea(app);
+    const { min } = await sizes(app);
+    await leave(app, {
+      x: area.x + 20,
+      y: area.y + 20,
+      width: min[0],
+      height: min[1],
+    });
+    await app.close();
+    ({ app } = await open(dir));
+    expect(await sizes(app)).toEqual({
+      outer: min,
+      content: [MIN_WINDOW.width, MIN_WINDOW.height],
+      min,
+    });
+    await app.close();
+    await fs.writeFile(
+      path.join(dir, "window.json"),
+      JSON.stringify({
+        bounds: { x: area.x + 20, y: area.y + 20, width: 100, height: 100 },
+        maximized: false,
+      }),
+    );
+    ({ app } = await open(dir));
+    expect(await sizes(app)).toEqual({
+      outer: min,
+      content: [MIN_WINDOW.width, MIN_WINDOW.height],
+      min,
+    });
   } finally {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });

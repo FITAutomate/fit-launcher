@@ -9,6 +9,7 @@ import {
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { MIN_WINDOW } from "../src/shared/board-size";
 
 const ICONS = [
   "Launch",
@@ -52,9 +53,15 @@ async function open(dir: string) {
 const resize = (app: ElectronApplication, width: number, height: number) =>
   app.evaluate(
     ({ BrowserWindow }, [w, h]) =>
-      BrowserWindow.getAllWindows()[0].setSize(w, h),
+      BrowserWindow.getAllWindows()[0].setContentSize(w, h),
     [width, height],
   );
+const inner = (page: Page) =>
+  page.evaluate(() => [window.innerWidth, window.innerHeight]);
+const banner = (page: Page) => page.getByRole("banner");
+const more = (page: Page) =>
+  banner(page).getByRole("button", { name: "More", exact: true });
+const TOOLS = ["Fold all", "Fit all", "Auto arrange", "Reset layout"];
 const nav = (page: Page) =>
   page.getByRole("navigation", { name: "Main navigation" });
 const icon = (page: Page, name: string) =>
@@ -79,7 +86,8 @@ async function fits(page: Page) {
     )) {
       const children = Array.from(row.children).filter(
         (child) =>
-          !child.matches("[popover]") && (child as HTMLElement).offsetWidth > 0,
+          !child.matches(":popover-open") &&
+          (child as HTMLElement).offsetWidth > 0,
       );
       children.forEach((child, i) => {
         const r = child.getBoundingClientRect();
@@ -96,7 +104,7 @@ async function fits(page: Page) {
       header.querySelectorAll("button, select, input"),
     )) {
       const element = control as HTMLElement;
-      if (element.closest("[popover]")) continue;
+      if (element.closest(":popover-open")) continue;
       if (element.scrollWidth > element.clientWidth)
         problems.push(`${name(element)} is cut off`);
     }
@@ -104,36 +112,61 @@ async function fits(page: Page) {
   });
 }
 
-test("the header holds every page and tool at 850 by 600 and wide, each one press away", async () => {
+test("the header holds every page and tool at the smallest size and wide, each one press away", async () => {
   const { app, page, dir } = await start();
   try {
     const { version } = await page.evaluate(() => window.launcher.state());
-    for (const [width, height] of [
-      [850, 600],
-      [1600, 1000],
-    ]) {
-      await resize(app, width, height);
-      await expect
-        .poll(() => page.evaluate(() => window.innerWidth))
-        .toBeGreaterThan(width - 40);
-      expect(await page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(
-        width,
-      );
-      await expect(page.locator(".sidebar")).toHaveCount(0);
-      for (const name of ICONS) {
-        await expect(icon(page, name)).toBeVisible();
-        await expect(icon(page, name)).toHaveAttribute("title", name);
-      }
-      for (const tool of ["Fold all", "Fit all", "Auto arrange", "+ Add"])
-        await expect(
-          page.getByRole("banner").getByRole("button", { name: tool }),
-        ).toBeVisible();
+    // Asked for less, the window stops at the smallest size.
+    await resize(app, 1, 1);
+    await expect
+      .poll(() => inner(page))
+      .toEqual([MIN_WINDOW.width, MIN_WINDOW.height]);
+    // The name hides, the mark stays, the tools are behind More, Add stays.
+    await expect(page.locator(".brand-icon")).toBeVisible();
+    await expect(banner(page).locator("h1")).toHaveCSS("width", "1px");
+    await expect(more(page)).toBeVisible();
+    await expect(
+      banner(page).getByRole("button", { name: "+ Add" }),
+    ).toBeVisible();
+    for (const tool of TOOLS)
       await expect(
-        page.getByRole("banner").getByLabel("Sort cards"),
-      ).toBeVisible();
-      expect(await fits(page)).toEqual([]);
-      await page.screenshot({ path: `test-results/app-frame-${width}.png` });
+        banner(page).getByRole("button", { name: tool }),
+      ).toBeHidden();
+    for (const name of ICONS) {
+      await expect(icon(page, name)).toBeVisible();
+      await expect(icon(page, name)).toHaveAttribute("title", name);
     }
+    expect(await fits(page)).toEqual([]);
+    await page.screenshot({
+      path: `test-results/app-frame-${MIN_WINDOW.width}.png`,
+    });
+    // The icon bar still opens with its words, and they fit.
+    await nav(page).hover();
+    await expect(word(page)).toBeVisible();
+    for (const element of await nav(page).locator(".icon-word").all())
+      await expect(element).toBeVisible();
+    expect(
+      await nav(page).evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
+    ).toBe(true);
+    expect(await fits(page)).toEqual([]);
+    await page.screenshot({
+      path: `test-results/app-frame-${MIN_WINDOW.width}-open-bar.png`,
+    });
+    await page.mouse.move(MIN_WINDOW.width / 2, MIN_WINDOW.height / 2);
+
+    await resize(app, 1600, 1000);
+    await expect.poll(() => inner(page)).toEqual([1600, 1000]);
+    await expect(more(page)).toBeHidden();
+    await expect(banner(page).locator("h1")).toHaveText("FIT Launcher");
+    await expect(banner(page).locator("h1")).not.toHaveCSS("width", "1px");
+    for (const name of ICONS) await expect(icon(page, name)).toBeVisible();
+    for (const tool of [...TOOLS, "+ Add"])
+      await expect(
+        banner(page).getByRole("button", { name: tool }),
+      ).toBeVisible();
+    await expect(banner(page).getByLabel("Sort cards")).toBeVisible();
+    expect(await fits(page)).toEqual([]);
+    await page.screenshot({ path: "test-results/app-frame-1600.png" });
     await expect(page.locator(".app-footer")).toContainText(
       "Closing this window keeps Launcher in the tray",
     );
@@ -233,7 +266,77 @@ test("the icon bar shows its words while the keyboard focus is in it, and the bo
   }
 });
 
-test("the pin keeps the window on top until it is pressed again, says so, and is off after a restart", async () => {
+test("from the smallest width up, nothing in the header is cut off, and the tools are inline or behind More", async () => {
+  const { app, page, dir } = await start();
+  try {
+    for (let width = MIN_WINDOW.width; width <= 1600; width += 40) {
+      await resize(app, width, 800);
+      await expect.poll(() => inner(page)).toEqual([width, 800]);
+      expect(await fits(page), `at ${width}px`).toEqual([]);
+      const inline = await banner(page)
+        .getByRole("button", { name: "Fit all" })
+        .isVisible();
+      const behind = await more(page).isVisible();
+      expect(inline !== behind, `at ${width}px`).toBe(true);
+    }
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("More holds the board tools, and each works from there", async () => {
+  const { app, page, dir } = await start();
+  try {
+    await resize(app, MIN_WINDOW.width, MIN_WINDOW.height);
+    await expect
+      .poll(() => inner(page))
+      .toEqual([MIN_WINDOW.width, MIN_WINDOW.height]);
+    const tools = banner(page).locator(".header-tools");
+    await more(page).click();
+    await expect(tools).toBeVisible();
+    for (const tool of TOOLS) {
+      const button = tools.getByRole("button", { name: tool });
+      await expect(button).toBeVisible();
+      const r = (await button.boundingBox())!;
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width).toBeLessThanOrEqual(MIN_WINDOW.width);
+      expect(r.y + r.height).toBeLessThanOrEqual(MIN_WINDOW.height);
+    }
+    await expect(tools.getByLabel("Sort cards")).toBeVisible();
+    await page.screenshot({
+      path: `test-results/app-frame-${MIN_WINDOW.width}-more.png`,
+    });
+
+    await tools.getByRole("button", { name: "Fold all" }).click();
+    await expect(tools).toBeHidden();
+    const folds = page.locator(".group-fold");
+    await expect(folds).toHaveCount(3);
+    for (const button of await folds.all())
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+
+    await more(page).click();
+    await tools.getByLabel("Sort cards").selectOption("custom");
+    await expect(tools).toBeHidden();
+    await expect
+      .poll(
+        async () =>
+          (await page.evaluate(() => window.launcher.state())).layout.sort,
+      )
+      .toBe("custom");
+
+    await more(page).click();
+    await tools.getByRole("button", { name: "Open all" }).click();
+    await expect(tools).toBeHidden();
+    for (const button of await folds.all())
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the pin keeps the smallest window on top until it is pressed again, says so, and is off after a restart", async () => {
   const started = await start();
   let { app, page } = started;
   const { dir } = started;
@@ -244,7 +347,14 @@ test("the pin keeps the window on top until it is pressed again, says so, and is
   const shape = (page: Page) =>
     icon(page, "Keep on top").locator("svg").innerHTML();
   try {
+    // In the smallest window, where the pin is the last room in the bar.
+    await resize(app, 1, 1);
+    await expect
+      .poll(() => inner(page))
+      .toEqual([MIN_WINDOW.width, MIN_WINDOW.height]);
     const pin = icon(page, "Keep on top");
+    const r = await box(pin);
+    expect(r.x + r.width).toBeLessThanOrEqual(MIN_WINDOW.width);
     await expect(pin).toHaveAttribute("aria-pressed", "false");
     const off = await shape(page);
     expect(await onTop(app)).toBe(false);

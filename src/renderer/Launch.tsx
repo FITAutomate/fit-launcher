@@ -14,7 +14,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { Common } from "./ui";
-import { Actions, Empty } from "./ui";
+import { Actions, Empty, hidePopover } from "./ui";
 import type { Launch, Layout } from "../shared/schema";
 import { shortcutTitle, titleInitials } from "../shared/shortcut-title";
 import {
@@ -26,6 +26,7 @@ import {
   renameGroupState,
 } from "../shared/launch-groups";
 import { assignColors, groupStyle } from "./group-palette";
+import { SHORT_CARD_HEIGHT } from "../shared/board-size";
 import {
   CARD_WIDTH,
   GAP,
@@ -62,6 +63,10 @@ type CardData = {
   target: string;
   exists: boolean;
   color: string | undefined;
+  /** The board has one column; the card is short unless it is open. */
+  short: boolean;
+  open: boolean;
+  toggle: () => void;
   edit: () => void;
   remove: () => void;
   notify: Common["notify"];
@@ -82,11 +87,23 @@ type CardNode = Node<CardData, "repo">;
 type HeaderNode = Node<HeaderData, "groupHeader">;
 type BoardNode = CardNode | HeaderNode;
 const headerId = (key: string) => "group:" + key;
+/**
+ * A card. On a board of one column it is short (symbol, title, folder mark
+ * and the five buttons) until its toggle opens it to the full card in place.
+ */
 function RepoCard({ data }: NodeProps<CardNode>) {
+  const full = !data.short || data.open;
   return (
     <article
-      className={"repo-card " + (!data.exists ? "broken" : "")}
-      style={groupStyle(data.color)}
+      className={
+        "repo-card " +
+        (!data.exists ? "broken " : "") +
+        (data.short ? "short" : "")
+      }
+      style={{
+        ...groupStyle(data.color),
+        height: full ? undefined : SHORT_CARD_HEIGHT,
+      }}
     >
       <div className="drag-handle">
         <span className="repo-symbol" aria-hidden="true">
@@ -94,9 +111,9 @@ function RepoCard({ data }: NodeProps<CardNode>) {
         </span>
         <span className="grow">
           <strong title={data.title}>{data.title}</strong>
-          <small>{data.entry.group}</small>
+          {full && <small>{data.entry.group}</small>}
         </span>
-        {data.entry.shellName && (
+        {full && data.entry.shellName && (
           <span
             className="jump-command"
             title={"PowerShell jump command: " + data.entry.shellName}
@@ -104,25 +121,51 @@ function RepoCard({ data }: NodeProps<CardNode>) {
             {data.entry.shellName}
           </span>
         )}
-        <span
-          className={"status-dot " + (data.exists ? "good" : "bad")}
-          title={data.exists ? "Folder available" : "Folder missing"}
-        />
+        {full || data.exists ? (
+          <span
+            className={"status-dot " + (data.exists ? "good" : "bad")}
+            title={data.exists ? "Folder available" : "Folder missing"}
+          />
+        ) : (
+          <button
+            className="missing-repair nodrag nopan"
+            aria-label="Folder missing. Repair"
+            title="Folder missing. Repair its location."
+            onClick={data.edit}
+          >
+            <span aria-hidden="true">⚠</span> Repair
+          </button>
+        )}
+        {data.short && (
+          <button
+            className="card-toggle nodrag nopan"
+            aria-expanded={data.open}
+            aria-label={`Details for ${data.title}`}
+            title={data.open ? "Show less" : "Show details"}
+            onClick={data.toggle}
+          >
+            <span className="fold-mark" aria-hidden="true" />
+          </button>
+        )}
       </div>
-      <div className="card-path nodrag" title={data.target}>
-        {data.target}
-      </div>
-      {!data.exists && (
+      {full && (
+        <div className="card-path nodrag" title={data.target}>
+          {data.target}
+        </div>
+      )}
+      {full && !data.exists && (
         <div className="warning nodrag">
           Folder missing. Repair its location.
         </div>
       )}
       <Actions entry={data.entry} notify={data.notify} />
-      <div className="card-foot nodrag nopan">
-        <span>Folder shortcut</span>
-        <button onClick={data.edit}>{data.exists ? "Edit" : "Repair"}</button>
-        <button onClick={data.remove}>Remove</button>
-      </div>
+      {full && (
+        <div className="card-foot nodrag nopan">
+          <span>Folder shortcut</span>
+          <button onClick={data.edit}>{data.exists ? "Edit" : "Repair"}</button>
+          <button onClick={data.remove}>Remove</button>
+        </div>
+      )}
     </article>
   );
 }
@@ -255,6 +298,8 @@ function Board(props: BoardProps) {
   const [width, setWidth] = React.useState(0);
   const [dragging, setDragging] = React.useState<null | "card" | "group">(null);
   const [renaming, setRenaming] = React.useState<string | null>(null);
+  // The short cards that are open. Never stored.
+  const [open, setOpen] = React.useState<ReadonlySet<string>>(new Set());
   // React Flow scrolls the board while a dragged node is near its edge. It
   // must stop where scrolling shows nothing more: over the strip, or past the
   // first or last folded group.
@@ -274,8 +319,26 @@ function Board(props: BoardProps) {
         node.type === "repo" ? node.measured?.height || 0 : 0,
       ),
     ) || 260;
-  const { columns, rowStep } = gridGeometry(width, height);
-  const grid = { columns, rowStep };
+  const grid = gridGeometry(
+    width,
+    height,
+    Object.fromEntries(
+      nodes
+        .filter((node) => node.type === "repo" && open.has(node.id))
+        .map((node) => [node.id, node.measured?.height || 0]),
+    ),
+  );
+  // Changes when an open card makes its row taller or shorter.
+  const tallKey = Object.entries(grid.tall ?? {})
+    .map(([id, extra]) => `${id}:${extra}`)
+    .sort()
+    .join(",");
+  const toggle = (id: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const sort = state.layout.sort;
   const titles = Object.fromEntries(
     launches.map((entry) => [
@@ -368,12 +431,18 @@ function Board(props: BoardProps) {
         type: "repo",
         dragHandle: ".drag-handle",
         position: { x: 0, y: 0 },
+        // Its buttons work during a search too, when the node is not
+        // draggable and React Flow would let clicks through to the pane.
+        style: { pointerEvents: "all" },
         data: {
           entry,
           title: titles[entry.id],
           target: state.resolved[entry.id]?.path || "",
           exists: state.resolved[entry.id]?.exists || false,
           color: colors[groupKey(entry)],
+          short: grid.short,
+          open: open.has(entry.id),
+          toggle: () => toggle(entry.id),
           notify,
           edit: () => edit(entry),
           remove: async () => {
@@ -403,7 +472,7 @@ function Board(props: BoardProps) {
         // Not draggable during a search, when React Flow would let clicks
         // through to the pane.
         style: {
-          width: columns * (CARD_WIDTH + GAP) - GAP,
+          width: grid.columns * (CARD_WIDTH + GAP) - GAP,
           pointerEvents: "all",
         },
         data: {
@@ -449,15 +518,19 @@ function Board(props: BoardProps) {
     sort,
     state.layout.foldedGroups,
     renaming,
-    columns,
-    rowStep,
+    grid.columns,
+    grid.rowStep,
+    grid.short,
+    open,
+    tallKey,
   ]);
 
-  // Width/measurement changes only project the order; moving nodes never define it.
+  // Width/measurement changes only project the order; moving nodes never
+  // define it. An open card changes no position that is stored.
   React.useEffect(() => {
     if (!width || dragging) return;
     persist();
-  }, [columns, rowStep, width > 0, dragging, state.workspace]);
+  }, [grid.columns, grid.rowStep, width > 0, dragging, state.workspace]);
 
   // A move or a rename writes the layout first and the cards second.
   // saveLayout keeps the fold and colour of a name no card has yet, and the
@@ -660,9 +733,10 @@ function Board(props: BoardProps) {
               aria-label="Sort cards"
               value={sort}
               disabled={!!dragging}
-              onChange={(event) =>
-                persist({ sort: event.target.value as Layout["sort"] })
-              }
+              onChange={(event) => {
+                persist({ sort: event.target.value as Layout["sort"] });
+                hidePopover(event);
+              }}
             >
               <option value="name">A to Z</option>
               <option value="custom">By hand</option>
@@ -670,24 +744,39 @@ function Board(props: BoardProps) {
             {order.current.length > 1 && (
               <button
                 disabled={!!query || !!dragging}
-                onClick={() =>
+                onClick={(event) => {
+                  hidePopover(event);
                   persist({
                     foldedGroups: allFolded
                       ? []
                       : order.current.map((section) => section.key),
-                  })
-                }
+                  });
+                }}
               >
                 {allFolded ? "Open all" : "Fold all"}
               </button>
             )}
-            <button onClick={() => flow.fitView(fitOptions)}>Fit all</button>
-            <button disabled={!!query || !!dragging} onClick={() => arrange()}>
+            <button
+              onClick={(event) => {
+                hidePopover(event);
+                void flow.fitView(fitOptions);
+              }}
+            >
+              Fit all
+            </button>
+            <button
+              disabled={!!query || !!dragging}
+              onClick={(event) => {
+                hidePopover(event);
+                arrange();
+              }}
+            >
               Auto arrange
             </button>
             <button
               disabled={!!query || !!dragging}
-              onClick={() => {
+              onClick={(event) => {
+                hidePopover(event);
                 if (!confirm("Reset the groups and the cards to name order?"))
                   return;
                 order.current = byName(order.current, titles);

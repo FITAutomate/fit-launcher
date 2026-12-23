@@ -16,6 +16,7 @@ import Feedback from "./Feedback";
 import ProjectGuide from "./ProjectGuide";
 import Header, { type Page } from "./Header";
 import { ShortcutEditor } from "./ui";
+import { FRAME } from "../shared/board-size";
 import "./styles.css";
 function App() {
   const [state, setState] = React.useState<AppState | null>(null),
@@ -116,7 +117,17 @@ function App() {
     setSettings(true);
   };
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      style={
+        {
+          "--header-row": `${FRAME.headerRow}px`,
+          "--icon-bar": `${FRAME.iconBar}px`,
+          "--board-head": `${FRAME.boardHead}px`,
+          "--footer": `${FRAME.footer}px`,
+        } as React.CSSProperties
+      }
+    >
       <Header
         page={tab}
         onPage={(name) => {

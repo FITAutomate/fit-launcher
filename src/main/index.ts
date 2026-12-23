@@ -32,12 +32,8 @@ import { detectEditor, launchAction } from "./launch-actions";
 import { portModel, governed } from "./ports";
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
-import {
-  MIN_SIZE,
-  placeWindow,
-  readWindowState,
-  writeWindowState,
-} from "./window-state";
+import { MIN_WINDOW } from "../shared/board-size";
+import { placeWindow, readWindowState, writeWindowState } from "./window-state";
 const dataDir = dataLocation(process.execPath, process.argv, app.isPackaged);
 app.setPath("userData", path.join(dataDir, "session"));
 app.setAppLogsPath(path.join(dataDir, "logs"));
@@ -153,15 +149,14 @@ else {
       nativeTheme.themeSource = store.workspace.theme;
       const backgroundColor = () =>
         nativeTheme.shouldUseDarkColors ? "#0d1320" : "#f4f6fb";
-      const placed = placeWindow(
-        readWindowState(dataDir),
-        screen.getAllDisplays(),
-        screen.getPrimaryDisplay(),
-      );
+      // MIN_WINDOW is a content size. With useContentSize, Electron keeps it
+      // as the minimum of the content and works out the outer minimum from
+      // the frame and the menu bar itself, the same on every start.
       win = new BrowserWindow({
-        ...(placed.bounds ?? placed.size),
-        minWidth: MIN_SIZE.width,
-        minHeight: MIN_SIZE.height,
+        useContentSize: true,
+        minWidth: MIN_WINDOW.width,
+        minHeight: MIN_WINDOW.height,
+        show: false,
         title: "FIT Launcher",
         backgroundColor: backgroundColor(),
         webPreferences: {
@@ -171,12 +166,27 @@ else {
           sandbox: true,
         },
       });
+      // window.json holds outer bounds, so the place is worked out against
+      // the outer minimum.
+      const [minWidth, minHeight] = win.getMinimumSize();
+      const placed = placeWindow(
+        readWindowState(dataDir),
+        screen.getAllDisplays(),
+        screen.getPrimaryDisplay(),
+        { width: minWidth, height: minHeight },
+      );
+      win.setBounds(placed.bounds);
+      win.show();
+      if (placed.maximized) win.maximize();
       nativeTheme.on("updated", () => {
         if (!win.isDestroyed()) win.setBackgroundColor(backgroundColor());
       });
-      if (placed.maximized) win.maximize();
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e) => e.preventDefault());
+      // Saved only when the person moves, resizes, maximizes or restores the
+      // window, never on start or close: at some display scales Windows
+      // gives a window slightly more than the size asked for, and saving
+      // what it reports on every close would grow it with each start.
       // getNormalBounds: a maximized window keeps the size and place it
       // restores to. A minimized window reports itself as not maximized, so
       // it keeps the state saved before it was minimized.
@@ -192,7 +202,6 @@ else {
       win.on("maximize", saveWindow);
       win.on("unmaximize", saveWindow);
       win.on("close", (e) => {
-        saveWindow();
         if (!quitting) {
           e.preventDefault();
           win.hide();

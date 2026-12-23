@@ -7,10 +7,11 @@ import { z } from "zod";
  * The size and place of the window, kept in one file in the data folder. It
  * belongs to this computer: it is not part of the profile Store, so a profile
  * export leaves it out and an import leaves it alone. No electron import, so
- * the screens are passed in and this runs under vitest on any system.
+ * the screens and the smallest window are passed in, and this runs under
+ * vitest on any system. All sizes here are outer sizes, as the file holds
+ * them.
  */
 export const DEFAULT_SIZE = { width: 1350, height: 930 };
-export const MIN_SIZE = { width: 850, height: 600 };
 export const WINDOW_FILE = "window.json";
 
 export type Size = { width: number; height: number };
@@ -39,21 +40,18 @@ export function parseWindowState(text: string): Saved | undefined {
   }
 }
 
-export const clampSize = (size: Size, min: Size = MIN_SIZE): Size => ({
-  width: Math.max(Math.round(size.width), min.width),
-  height: Math.max(Math.round(size.height), min.height),
-});
+type Span = { start: number; length: number };
 
 /** The title strip a person grabs to move the window. */
 const TITLE = { height: 32, reach: 64 };
 
 /**
- * A place is on a connected screen when the title strip lies on one screen's
- * work area by at least 64 px across and its full height down. A window that
- * spans two screens stays; one whose title bar cannot be reached does not.
+ * The screen a place is on: the first whose work area holds the title strip
+ * by at least 64 px across and its full height down. A window that spans two
+ * screens stays; one whose title bar cannot be reached is on none.
  */
-export function onScreen(rect: Rect, displays: Display[]) {
-  return displays.some(({ workArea: a }) => {
+export function screenOf(rect: Rect, displays: Display[]) {
+  return displays.find(({ workArea: a }) => {
     const across =
       Math.min(rect.x + rect.width, a.x + a.width) - Math.max(rect.x, a.x);
     return (
@@ -65,41 +63,75 @@ export function onScreen(rect: Rect, displays: Display[]) {
 }
 
 /**
- * Where the window opens. With nothing saved, at the default size where the
- * system puts it. A saved place off every screen is centred on the primary
- * screen at a size that fits it, never below the minimum.
+ * One axis of a window that keeps its place: a length the screen holds stays
+ * where it is; a longer one fills the screen from its start. Never below `min`.
+ */
+function keep(
+  start: number,
+  length: number,
+  areaStart: number,
+  areaLength: number,
+  min: number,
+): Span {
+  const fits = Math.round(length) <= areaLength;
+  return {
+    start: fits ? start : areaStart,
+    length: Math.max(fits ? Math.round(length) : areaLength, min),
+  };
+}
+
+/** One axis of a window centred on a screen, fitted to it, never below `min`. */
+function centre(
+  length: number,
+  areaStart: number,
+  areaLength: number,
+  min: number,
+): Span {
+  const fitted = Math.max(Math.min(Math.round(length), areaLength), min);
+  return {
+    start: areaStart + Math.round((areaLength - fitted) / 2),
+    length: fitted,
+  };
+}
+
+/**
+ * Where the window opens. A saved place on a connected screen stays, at a
+ * size that screen holds. With nothing saved, or a place off every screen,
+ * the window is centred on the primary screen at the saved or default size,
+ * fitted to it. The size never goes below `min`, the smallest window.
  */
 export function placeWindow(
   saved: Saved | undefined,
   displays: Display[],
   primary: Display,
-  min: Size = MIN_SIZE,
-  fallback: Size = DEFAULT_SIZE,
-): { bounds?: Rect; size: Size; maximized: boolean } {
-  if (!saved) return { size: fallback, maximized: false };
-  const size = clampSize(saved.bounds, min);
-  if (onScreen({ ...saved.bounds, ...size }, displays))
+  min: Size,
+): Saved {
+  const bounds = (x: Span, y: Span) => ({
+    x: x.start,
+    y: y.start,
+    width: x.length,
+    height: y.length,
+  });
+  const on = saved && screenOf(saved.bounds, displays);
+  if (saved && on) {
+    const { workArea: a } = on,
+      { bounds: b } = saved;
     return {
-      bounds: { x: saved.bounds.x, y: saved.bounds.y, ...size },
-      size,
+      bounds: bounds(
+        keep(b.x, b.width, a.x, a.width, min.width),
+        keep(b.y, b.height, a.y, a.height, min.height),
+      ),
       maximized: saved.maximized,
     };
-  const area = primary.workArea;
-  const fit = clampSize(
-    {
-      width: Math.min(size.width, area.width),
-      height: Math.min(size.height, area.height),
-    },
-    min,
-  );
+  }
+  const { workArea: a } = primary,
+    size = saved?.bounds ?? DEFAULT_SIZE;
   return {
-    bounds: {
-      x: area.x + Math.round((area.width - fit.width) / 2),
-      y: area.y + Math.round((area.height - fit.height) / 2),
-      ...fit,
-    },
-    size: fit,
-    maximized: saved.maximized,
+    bounds: bounds(
+      centre(size.width, a.x, a.width, min.width),
+      centre(size.height, a.y, a.height, min.height),
+    ),
+    maximized: saved?.maximized ?? false,
   };
 }
 

@@ -4,9 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   DEFAULT_SIZE,
-  MIN_SIZE,
   WINDOW_FILE,
-  clampSize,
   parseWindowState,
   placeWindow,
   readWindowState,
@@ -18,6 +16,8 @@ import {
 const primary = { workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
 const second = { workArea: { x: 1920, y: 0, width: 1280, height: 984 } };
 const displays = [primary, second];
+// A fictional smallest window, as an outer size.
+const MIN = { width: 580, height: 640 };
 const saved = (bounds: Rect, maximized = false) => ({ bounds, maximized });
 const inside = (r: Rect, a: Rect) =>
   r.x >= a.x &&
@@ -46,20 +46,9 @@ test("only a whole saved window is read; anything else gives nothing", () => {
     expect(parseWindowState(text)).toBeUndefined();
 });
 
-test("a size never goes below the smallest the window allows", () => {
-  expect(clampSize({ width: 300, height: 200 })).toEqual(MIN_SIZE);
-  expect(clampSize({ width: 1000.4, height: 200 })).toEqual({
-    width: 1000,
-    height: MIN_SIZE.height,
-  });
-  expect(
-    clampSize({ width: 300, height: 300 }, { width: 400, height: 250 }),
-  ).toEqual({ width: 400, height: 300 });
-});
-
-test("with nothing saved the window opens at the default size where the system puts it", () => {
-  expect(placeWindow(undefined, displays, primary)).toEqual({
-    size: DEFAULT_SIZE,
+test("with nothing saved the window opens at the default size, centred on the main screen", () => {
+  expect(placeWindow(undefined, displays, primary, MIN)).toEqual({
+    bounds: { x: 285, y: 55, ...DEFAULT_SIZE },
     maximized: false,
   });
 });
@@ -70,21 +59,53 @@ test("a saved place on a connected screen comes back as it was", () => {
     { x: 2000, y: 40, width: 1000, height: 800 },
     // Across both screens.
     { x: 1500, y: 100, width: 1000, height: 700 },
+    // The smallest window.
+    { x: 10, y: 10, ...MIN },
   ])
-    expect(placeWindow(saved(bounds), displays, primary)).toEqual({
-      bounds,
-      size: { width: bounds.width, height: bounds.height },
-      maximized: false,
-    });
+    expect(placeWindow(saved(bounds), displays, primary, MIN)).toEqual(
+      saved(bounds),
+    );
 });
 
-test("a saved size below the minimum comes back at the minimum, in its place", () => {
+test("a saved size below the smallest window comes back at the smallest window, in its place", () => {
+  expect(
+    placeWindow(
+      saved({ x: 100, y: 50, width: 400, height: 300 }),
+      displays,
+      primary,
+      MIN,
+    ).bounds,
+  ).toEqual({ x: 100, y: 50, ...MIN });
+});
+
+test("a saved size larger than its screen is fitted to that screen", () => {
+  // On the second screen, 300 by 200 larger than its work area.
   const placed = placeWindow(
-    saved({ x: 100, y: 50, width: 400, height: 300 }),
+    saved({ x: 2000, y: 40, width: 1580, height: 1184 }),
     displays,
     primary,
+    MIN,
   );
-  expect(placed.bounds).toEqual({ x: 100, y: 50, ...MIN_SIZE });
+  expect(placed.bounds).toEqual(second.workArea);
+  // Only the axis that is too long changes.
+  expect(
+    placeWindow(
+      saved({ x: 100, y: 50, width: 2200, height: 700 }),
+      displays,
+      primary,
+      MIN,
+    ).bounds,
+  ).toEqual({ x: 0, y: 50, width: 1920, height: 700 });
+  // A screen smaller than the smallest window still gets the smallest window.
+  const tiny = { workArea: { x: 0, y: 0, width: 500, height: 400 } };
+  expect(
+    placeWindow(
+      saved({ x: 10, y: 10, width: 900, height: 700 }),
+      [tiny],
+      tiny,
+      MIN,
+    ).bounds,
+  ).toEqual({ x: 0, y: 0, ...MIN });
 });
 
 test("a saved place off every screen opens on the main screen, fully visible", () => {
@@ -97,35 +118,34 @@ test("a saved place off every screen opens on the main screen, fully visible", (
     // Only a sliver of the title bar on a screen.
     { x: 1920 + 1280 - 30, y: 100, width: 900, height: 650 },
   ]) {
-    const placed = placeWindow(saved(bounds), displays, primary);
-    expect(placed.size).toEqual({ width: bounds.width, height: bounds.height });
-    expect(inside(placed.bounds!, primary.workArea)).toBe(true);
+    const placed = placeWindow(saved(bounds), displays, primary, MIN).bounds;
+    expect(placed).toMatchObject({
+      width: bounds.width,
+      height: bounds.height,
+    });
+    expect(inside(placed, primary.workArea)).toBe(true);
   }
-});
-
-test("an off-screen saved size larger than the main screen fits it, but not below the minimum", () => {
+  // Larger than the main screen: fitted to it.
   const small = { workArea: { x: 0, y: 40, width: 1024, height: 728 } };
-  const placed = placeWindow(
-    saved({ x: 5000, y: 5000, width: 3000, height: 2000 }),
-    [small],
-    small,
-  );
-  expect(placed.bounds).toEqual({ x: 0, y: 40, width: 1024, height: 728 });
-  const tiny = { workArea: { x: 0, y: 0, width: 800, height: 500 } };
   expect(
     placeWindow(
       saved({ x: 5000, y: 5000, width: 3000, height: 2000 }),
-      [tiny],
-      tiny,
-    ).size,
-  ).toEqual(MIN_SIZE);
+      [small],
+      small,
+      MIN,
+    ).bounds,
+  ).toEqual(small.workArea);
 });
 
 test("a maximized window stays maximized, on its screen or on the main one", () => {
   const on = { x: 100, y: 50, width: 900, height: 700 };
   const off = { x: -100000, y: -100000, width: 900, height: 700 };
-  expect(placeWindow(saved(on, true), displays, primary).maximized).toBe(true);
-  expect(placeWindow(saved(off, true), displays, primary).maximized).toBe(true);
+  expect(placeWindow(saved(on, true), displays, primary, MIN).maximized).toBe(
+    true,
+  );
+  expect(placeWindow(saved(off, true), displays, primary, MIN).maximized).toBe(
+    true,
+  );
 });
 
 test("the file is written and read back; a missing or broken one gives nothing, with no error", async () => {

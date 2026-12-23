@@ -17,6 +17,14 @@ import {
   type MyOrder,
 } from "../src/renderer/launch-layout";
 import { LayoutSchema } from "../src/shared/schema";
+import {
+  CARD_WIDTH,
+  GAP,
+  MIN_WINDOW,
+  PADDING,
+  SHORT_CARD_HEIGHT,
+  columnsFor,
+} from "../src/shared/board-size";
 
 const card = (id: string, group: string) => ({ id, group });
 // Three columns; a card row is 220px.
@@ -105,7 +113,14 @@ test("one group has no header and packs exactly as the plain grid", () => {
   const view = rows(order, grid, { folded: ["Only"], headers: false });
   expect(view.positions).toEqual(pack(["a", "b", "c", "d"], grid));
   expect(view.bands).toEqual([
-    { key: "Only", y: 0, cards: 0, count: 4, folded: false },
+    {
+      key: "Only",
+      y: 0,
+      cards: 0,
+      count: 4,
+      folded: false,
+      ids: ["a", "b", "c", "d"],
+    },
   ]);
   expect(positionsFor(order, grid)).toEqual(pack(["a", "b", "c", "d"], grid));
 });
@@ -349,4 +364,80 @@ test("large-grid overview zoom round trips through the profile contract", () => 
       viewport: { x: 0, y: 0, zoom: 0 },
     }).success,
   ).toBe(false);
+});
+
+test("one column, and only one column, makes short cards one short row apart", () => {
+  expect(gridGeometry(699, 287).columns).toBe(1);
+  expect(gridGeometry(699, 287).short).toBe(true);
+  expect(gridGeometry(700, 287).columns).toBe(2);
+  expect(gridGeometry(700, 287).short).toBe(false);
+  for (const height of [0, 120, 287, 600])
+    expect(gridGeometry(560, height).rowStep).toBe(SHORT_CARD_HEIGHT + GAP);
+});
+
+test("the smallest window has one column and room for a card", () => {
+  expect(columnsFor(MIN_WINDOW.width)).toBe(1);
+  expect(MIN_WINDOW.width).toBeGreaterThanOrEqual(CARD_WIDTH + 2 * PADDING);
+});
+
+const tallOrder: MyOrder = [
+  { key: "Alpha", ids: ["a", "b", "c"] },
+  { key: "Beta", ids: ["d"] },
+];
+
+test("an open short card pushes the cards and groups below it down; with two columns it is ignored", () => {
+  const closed = gridGeometry(560, 287);
+  const open = gridGeometry(560, 287, { b: 330 });
+  const step = closed.rowStep;
+  // 330 snaps to 340, plus the gap: 360 instead of one short row.
+  expect(open.tall).toEqual({ b: 360 - step });
+  const before = rows(tallOrder, closed, { folded: [], headers: true });
+  const after = rows(tallOrder, open, { folded: [], headers: true });
+  expect(after.positions.a).toEqual(before.positions.a);
+  expect(after.positions.b).toEqual(before.positions.b);
+  expect(after.positions.c.y).toBe(after.positions.b.y + 360);
+  expect(after.positions.c.y - before.positions.c.y).toBe(360 - step);
+  expect(after.bands[1].y - before.bands[1].y).toBe(360 - step);
+  expect(after.end - before.end).toBe(360 - step);
+
+  const wide = gridGeometry(1060, 200, { b: 600 });
+  expect(wide.tall).toEqual({});
+  expect(rows(tallOrder, wide, { folded: [], headers: true })).toEqual(
+    rows(tallOrder, grid, { folded: [], headers: true }),
+  );
+});
+
+test("the stored positions do not depend on which short cards are open", () => {
+  expect(positionsFor(tallOrder, gridGeometry(560, 287, { b: 330 }))).toEqual(
+    positionsFor(tallOrder, gridGeometry(560, 287)),
+  );
+});
+
+test("a drop among open short cards lands at the nearest row, and without open cards as before", () => {
+  const closed = gridGeometry(560, 287);
+  const step = closed.rowStep;
+  const flat = rows(tallOrder, closed, { folded: [], headers: true });
+  const [alpha, beta] = flat.bands;
+  for (const offset of [-50, 0, 60, 80, step, 2.4 * step, 2.6 * step])
+    expect(
+      dropTarget(flat, { x: 0, y: alpha.cards + offset }, closed).index,
+    ).toBe(Math.max(0, Math.round(offset / step)));
+  // Below the last group the rows go on.
+  for (const offset of [2.4 * step, 9 * step])
+    expect(
+      dropTarget(flat, { x: 0, y: beta.cards + offset }, closed).index,
+    ).toBe(Math.round(offset / step));
+
+  const open = gridGeometry(560, 287, { a: 330 });
+  const tall = rows(tallOrder, open, { folded: [], headers: true });
+  const at = (y: number) => dropTarget(tall, { x: 0, y }, open);
+  // Card a now takes 360px; b starts there.
+  expect(at(tall.positions.a.y + 170)).toEqual({ key: "Alpha", index: 0 });
+  expect(at(tall.positions.b.y - 20)).toEqual({ key: "Alpha", index: 1 });
+  expect(at(tall.positions.c.y + 10)).toEqual({ key: "Alpha", index: 2 });
+  expect(at(tall.positions.c.y + 0.6 * step)).toEqual({
+    key: "Alpha",
+    index: 3,
+  });
+  expect(at(tall.positions.d.y)).toEqual({ key: "Beta", index: 0 });
 });

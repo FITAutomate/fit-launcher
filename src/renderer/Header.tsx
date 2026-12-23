@@ -1,5 +1,6 @@
 import React from "react";
 import { Icon, type IconName } from "./icons";
+import { hidePopover } from "./ui";
 
 export const PAGES = ["Launch", "Discovered", "Ports"] as const;
 export type Page = (typeof PAGES)[number];
@@ -8,10 +9,6 @@ const pageIcons: Record<Page, IconName> = {
   Discovered: "discovered",
   Ports: "ports",
 };
-
-/** Closes the popover the pressed button is in, before its action opens a dialog. */
-const hide = (event: React.MouseEvent<HTMLElement>) =>
-  event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
 
 /**
  * Icons only until the pointer or the keyboard focus is in the bar; then each
@@ -68,10 +65,14 @@ export default function Header(props: {
   /** Whether the window is kept on top, as main reports it. */
   pinned: boolean;
   onPin: () => void;
-  /** Where Launch paints its board tools. */
+  /**
+   * Where Launch paints its board tools. In a narrow window it is the popover
+   * behind More; styles.css decides which, from the width of the window.
+   */
   toolsSlot: (element: HTMLDivElement | null) => void;
 }) {
   const addId = React.useId();
+  const moreId = React.useId();
   return (
     <header className="app-header">
       <div className="header-row">
@@ -88,14 +89,22 @@ export default function Header(props: {
           value={props.query}
           onChange={(event) => props.onQuery(event.target.value)}
         />
-        <div className="header-tools" ref={props.toolsSlot} />
+        <button className="more-button" popoverTarget={moreId}>
+          More
+        </button>
+        <div
+          id={moreId}
+          popover="auto"
+          className="header-tools"
+          ref={props.toolsSlot}
+        />
         <button className="primary add-button" popoverTarget={addId}>
           + Add
         </button>
         <div id={addId} popover="auto" className="add-menu">
           <button
             onClick={(event) => {
-              hide(event);
+              hidePopover(event);
               props.onAddShortcut();
             }}
           >
@@ -103,7 +112,7 @@ export default function Header(props: {
           </button>
           <button
             onClick={(event) => {
-              hide(event);
+              hidePopover(event);
               props.onAddDirectory();
             }}
           >
@@ -138,6 +147,7 @@ export default function Header(props: {
             <IconButton
               icon={props.pinned ? "pinned" : "pin"}
               name="Keep on top"
+              word="On top"
               pressed={props.pinned}
               onClick={props.onPin}
             />
