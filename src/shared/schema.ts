@@ -45,6 +45,14 @@ export const LayoutSchema = z.object({
       zoom: z.number().min(0.01).max(4),
     })
     .default({ x: 0, y: 0, zoom: 1 }),
+  // Launch groups. Optional with defaults, so older layout.json files and
+  // profile exports load unchanged and older builds can still read this file.
+  // The order of the groups is not stored here: `positions` already carries
+  // it (see orderFromPositions in src/renderer/launch-layout.ts).
+  sort: z.enum(["name", "custom"]).default("name"),
+  foldedGroups: z.array(z.string().max(80)).default([]),
+  // Group text -> palette key (src/renderer/group-palette.ts), not a colour value.
+  groupColors: z.record(z.string(), z.string().max(40)).default({}),
 });
 export const RangeSchema = z
   .object({

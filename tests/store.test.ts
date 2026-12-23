@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Store } from "../src/main/store";
+import { validateTransfer } from "../src/main/profile";
 test("portable stores reject stale writes and retain a recoverable backup", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-store-"));
   try {
@@ -88,5 +89,124 @@ test("layout saves leave no backups while configuration saves still back up the 
     ).toBe(priorRegistry);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+test("layout.json from before Launch groups loads with the group defaults", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-old-layout-"));
+  try {
+    await fs.writeFile(
+      path.join(dir, "layout.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        positions: {},
+        viewport: { x: 20, y: 20, zoom: 1 },
+      }),
+    );
+    const store = new Store(dir);
+    await store.init();
+    expect(store.warnings).toEqual([]);
+    expect(store.layout).toMatchObject({
+      schemaVersion: 1,
+      sort: "name",
+      foldedGroups: [],
+      groupColors: {},
+    });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+test("layout saves keep the group state and an emptied group is forgotten with the workspace save", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-group-state-"));
+  try {
+    const store = new Store(dir);
+    await store.init();
+    const card = (id: string, group: string) => ({
+      id,
+      label: id,
+      group,
+      absolutePath: dir,
+    });
+    const launches = [card("a", "Alpha"), card("b", "Beta"), card("c", "")];
+    await store.save({ ...store.workspace, launches }, await store.revision());
+    await store.saveLayout({
+      ...store.layout,
+      sort: "custom",
+      foldedGroups: ["Alpha", "Beta"],
+      groupColors: { Alpha: "teal", Beta: "amber", "": "blue" },
+    });
+    let saved = JSON.parse(
+      await fs.readFile(path.join(dir, "layout.json"), "utf8"),
+    );
+    expect(saved).toMatchObject({
+      schemaVersion: 1,
+      sort: "custom",
+      foldedGroups: ["Alpha", "Beta"],
+      groupColors: { Alpha: "teal", Beta: "amber", "": "blue" },
+    });
+    const before = (await fs.readdir(path.join(dir, "backups"))).length;
+    await store.save(
+      {
+        ...store.workspace,
+        launches: [card("a", "Alpha"), card("b", "Alpha"), card("c", "")],
+      },
+      await store.revision(),
+    );
+    saved = JSON.parse(
+      await fs.readFile(path.join(dir, "layout.json"), "utf8"),
+    );
+    expect(saved.sort).toBe("custom");
+    expect(saved.foldedGroups).toEqual(["Alpha"]);
+    expect(saved.groupColors).toEqual({ Alpha: "teal", "": "blue" });
+    expect((await fs.readdir(path.join(dir, "backups"))).length).toBe(
+      before + 2,
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+test("profile exports carry the group state, and exports from before it still import", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-group-export-"));
+  const fresh = await fs.mkdtemp(path.join(os.tmpdir(), "fit-group-import-"));
+  try {
+    const store = new Store(dir);
+    await store.init();
+    const launches = [
+      { id: "a", label: "Alpha project", group: "Alpha", absolutePath: dir },
+      { id: "b", label: "Beta project", group: "Beta", absolutePath: dir },
+    ];
+    await store.save({ ...store.workspace, launches }, await store.revision());
+    const groups = {
+      sort: "custom" as const,
+      foldedGroups: ["Beta"],
+      groupColors: { Alpha: "green", Beta: "purple" },
+    };
+    await store.saveLayout({ ...store.layout, ...groups });
+    const exported = JSON.parse(JSON.stringify(await store.transfer()));
+    const target = new Store(fresh);
+    await target.init();
+    await target.replace(exported);
+    const reopened = new Store(fresh);
+    await reopened.init();
+    expect(reopened.layout).toMatchObject(groups);
+    expect(reopened.workspace.launches.map((l) => l.group)).toEqual([
+      "Alpha",
+      "Beta",
+    ]);
+    const old = {
+      ...exported,
+      layout: {
+        schemaVersion: 1,
+        positions: {},
+        viewport: exported.layout.viewport,
+      },
+    };
+    expect(validateTransfer(old).layout).toMatchObject({
+      sort: "name",
+      foldedGroups: [],
+      groupColors: {},
+    });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(fresh, { recursive: true, force: true });
   }
 });

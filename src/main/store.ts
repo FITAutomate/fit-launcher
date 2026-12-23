@@ -13,6 +13,7 @@ import {
   type Layout,
   type Registry,
 } from "../shared/schema";
+import { pruneGroupState } from "../shared/launch-groups";
 import { resolveLaunch } from "./paths";
 import {
   validateWorkspace,
@@ -141,6 +142,10 @@ export class Store {
       this.workspace = value;
       for (const id of Object.keys(this.layout.positions))
         if (!ids.includes(id)) delete this.layout.positions[id];
+      // An emptied group is forgotten here, with the save that emptied it.
+      // saveLayout does not prune groups: a rename writes the renamed fold and
+      // colour to the layout before this save changes the cards.
+      this.layout = pruneGroupState(this.layout, value.launches);
       await this.write("layout.json", this.layout);
       await this.shellExport();
     });
