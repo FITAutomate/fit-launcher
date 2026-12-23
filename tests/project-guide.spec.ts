@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { MIN_WINDOW } from "../src/shared/board-size";
 
 // Real Git with local test repositories. An isolated Git configuration points
 // the fictional github.com owner at them, and the system configuration (with
@@ -160,8 +161,10 @@ test("a public project goes from the Launch empty state to a working card with n
   try {
     // The smallest window Launcher allows, so the last step's buttons must
     // be brought into view.
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].setSize(850, 600),
+    await app.evaluate(
+      ({ BrowserWindow }, [w, h]) =>
+        BrowserWindow.getAllWindows()[0].setContentSize(w, h),
+      [MIN_WINDOW.width, MIN_WINDOW.height],
     );
     await page
       .locator(".empty")

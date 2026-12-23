@@ -133,10 +133,10 @@ code {
   height: 100vh;
   overflow: hidden;
 }
-/* The frame: two rows. The second, the icon bar, opens over the board. */
+/* The frame: two rows. The second, the icon bar, opens over the board. The
+   band heights (--header-row, --icon-bar, --board-head, --footer) come from
+   FRAME in src/shared/board-size.ts, set on .app-shell. */
 .app-header {
-  --row-height: 44px;
-  --bar-height: 36px;
   --bar-open-height: 58px;
   --header-bg: light-dark(#ffffff, #131d2d);
   flex: none;
@@ -146,7 +146,7 @@ code {
   border-bottom: 1px solid light-dark(#cdd7e7, #263147);
 }
 .header-row {
-  height: var(--row-height);
+  height: var(--header-row);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -174,25 +174,44 @@ code {
   letter-spacing: -0.3px;
   white-space: nowrap;
 }
-.header-tools {
+/* The board tools sit in row 1. The element is also the popover behind More,
+   which a narrow window uses (see the @media block below); while it is not
+   open these rules undo the browser's popover look. */
+.header-tools:not(:popover-open) {
   display: flex;
   align-items: center;
   gap: 6px;
   flex: none;
-  margin-left: auto;
+  position: static;
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
 }
 .header-tools button,
 .header-tools select,
+.more-button,
 .add-button {
   width: auto;
   padding: 5px 10px;
   font-size: 12px;
 }
+.more-button {
+  display: none;
+  flex: none;
+  anchor-name: --more;
+}
 .add-button {
   flex: none;
   anchor-name: --add;
 }
-.add-menu {
+.add-menu,
+.header-tools:popover-open {
   position-anchor: --add;
   inset: auto;
   top: anchor(bottom);
@@ -206,8 +225,12 @@ code {
   color: inherit;
   box-shadow: 0 8px 22px light-dark(#2437541a, #0006);
 }
-.add-menu:popover-open {
+.add-menu:popover-open,
+.header-tools:popover-open {
   display: grid;
+}
+.header-tools:popover-open {
+  position-anchor: --more;
 }
 .add-menu button {
   text-align: left;
@@ -216,7 +239,7 @@ code {
   font-size: 13px;
 }
 .icon-bar-row {
-  height: var(--bar-height);
+  height: var(--icon-bar);
   position: relative;
 }
 /* Opens a moment after the pointer or keyboard focus comes in, so a pointer
@@ -226,7 +249,7 @@ code {
   top: 0;
   left: 0;
   right: 0;
-  height: var(--bar-height);
+  height: var(--icon-bar);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -299,6 +322,43 @@ code {
   padding: 6px 10px;
   background: light-dark(#f5f7fc, #0e1726);
 }
+/* The one width where row 1 goes narrow: below it the board tools do not fit
+   beside the search. The Launcher name hides (the mark stays), the tools go
+   behind More and the search takes the room that is left. No mode is kept;
+   the width of the window decides. */
+@media (max-width: 799px) {
+  .brand h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .search {
+    max-width: none;
+    flex: 1 1 auto;
+  }
+  .more-button {
+    display: block;
+  }
+  .header-tools:not(:popover-open) {
+    display: none;
+  }
+  .header-tools:popover-open select {
+    margin: 2px 0;
+  }
+  .header-tools:popover-open button {
+    text-align: left;
+    background: transparent;
+    border-color: transparent;
+    font-size: 13px;
+  }
+}
+/* Discovered and Ports have no board tools, so no More. */
+.app-header:not(:has(.header-tools > *)) .more-button {
+  display: none;
+}
 .content {
   flex: 1;
   min-height: 0;
@@ -311,7 +371,7 @@ code {
 }
 .app-footer {
   flex: none;
-  height: 24px;
+  height: var(--footer);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -350,7 +410,7 @@ code {
    of the board, under the header and above every card. */
 .board-head {
   flex: none;
-  height: 34px;
+  height: var(--board-head);
   position: relative;
   display: flex;
   align-items: center;
@@ -384,6 +444,29 @@ code {
 }
 .repo-card.broken {
   border-color: light-dark(#b5825d, #8a624a);
+}
+/* A closed short card: the five buttons right under the title row. */
+.repo-card.short .drag-handle + .actions {
+  margin-top: 12px;
+}
+.card-toggle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.card-toggle[aria-expanded="false"] .fold-mark {
+  transform: rotate(-90deg);
+}
+.missing-repair {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: light-dark(#7f501a, #f0be82);
+  background: light-dark(#fff4df, #352d29);
+  border-color: light-dark(#c5a16d, #70583b);
 }
 .drag-handle {
   display: flex;

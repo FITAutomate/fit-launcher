@@ -31,6 +31,7 @@ import { detectEditor, launchAction } from "./launch-actions";
 import { portModel, governed } from "./ports";
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
+import { MIN_WINDOW } from "../shared/board-size";
 const dataDir = dataLocation(process.execPath, process.argv, app.isPackaged);
 app.setPath("userData", path.join(dataDir, "session"));
 app.setAppLogsPath(path.join(dataDir, "logs"));
@@ -149,8 +150,6 @@ else {
       win = new BrowserWindow({
         width: 1350,
         height: 930,
-        minWidth: 850,
-        minHeight: 600,
         title: "FIT Launcher",
         backgroundColor: backgroundColor(),
         webPreferences: {
@@ -159,6 +158,20 @@ else {
           nodeIntegration: false,
           sandbox: true,
         },
+      });
+      // MIN_WINDOW is a content size; the minimum is set on the outer size:
+      // MIN_WINDOW plus what the frame and the menu bar take. The menu bar
+      // is laid out only once the window has painted, so the frame is
+      // measured then; measured right after the constructor it leaves the
+      // menu bar out. Electron keeps every later resize, also a restored
+      // one, at or above the minimum.
+      win.once("ready-to-show", () => {
+        const [outerWidth, outerHeight] = win.getSize();
+        const [contentWidth, contentHeight] = win.getContentSize();
+        win.setMinimumSize(
+          MIN_WINDOW.width + outerWidth - contentWidth,
+          MIN_WINDOW.height + outerHeight - contentHeight,
+        );
       });
       nativeTheme.on("updated", () => {
         if (!win.isDestroyed()) win.setBackgroundColor(backgroundColor());
