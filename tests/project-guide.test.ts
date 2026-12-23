@@ -122,6 +122,22 @@ describe("Git failures", () => {
       "refused",
     );
   });
+  test("a download is refused only when the remote says so", () => {
+    for (const stderr of [
+      "error: unable to create file fictional/deep/path/file.txt: Filename too long\nfatal: unable to checkout working tree\nwarning: Clone succeeded, but checkout failed.",
+      "fatal: .gitattributes: smudge filter broken failed\nwarning: Clone succeeded, but checkout failed.",
+      "",
+    ])
+      expect(classifyClone(failed(stderr))).toBe("failed");
+    for (const stderr of [
+      "remote: Repository not found.\nfatal: repository 'https://github.com/x/y/' not found",
+      "fatal: Authentication failed for 'https://github.com/x/y/'",
+      "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+      "fatal: unable to access 'https://github.com/x/y/': The requested URL returned error: 403",
+      "fatal: 'C:/fictional/remote/y' does not appear to be a git repository",
+    ])
+      expect(classifyClone(failed(stderr))).toBe("refused");
+  });
   test("a cancelled sign-in is recognised", () => {
     expect(
       signInCancelled(failed("User cancelled the authentication flow.")),
