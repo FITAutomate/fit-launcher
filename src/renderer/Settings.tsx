@@ -7,7 +7,39 @@ import {
   type Root,
 } from "../shared/schema";
 import { removeRoot, rootCards } from "../shared/root-cards";
-import { Modal, type Common } from "./ui";
+import { Help, Modal, type Common } from "./ui";
+/** A settings section whose head, and its Help, stay visible while it is closed. */
+function Section({
+  title,
+  help,
+  children,
+}: {
+  title: string;
+  help?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const id = React.useId();
+  return (
+    <section className="setting-section">
+      <div className="setting-head">
+        <button
+          type="button"
+          className="disclosure"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+        >
+          {title}
+        </button>
+        {help && <Help topic={title}>{help}</Help>}
+      </div>
+      <div id={id} hidden={!open}>
+        {children}
+      </div>
+    </section>
+  );
+}
 export default function Settings({
   state,
   save,
@@ -29,6 +61,8 @@ export default function Settings({
   > | null>(null);
   const [transfer, setTransfer] = React.useState("");
   const [removing, setRemoving] = React.useState<Root | null>(null);
+  const editorId = React.useId();
+  const connectedId = React.useId();
   const removingCards = removing ? rootCards(draft, removing.id) : [];
   function finishRemove(cards: "keep" | "remove") {
     if (removing) setDraft(removeRoot(draft, removing.id, cards));
@@ -77,8 +111,17 @@ export default function Settings({
             ? "Choose where your projects live. You can change these settings anytime."
             : "App files and your personal workspace data stay separate."}
         </p>
-        <h3>Directories to scan</h3>
-        {draft.roots.map((root) => (
+        <div className="setting-head">
+          <h3>Directories to scan</h3>
+          <Help topic="Directories to scan">
+            <p>
+              Launcher looks inside these folders for projects and lists them in
+              Discovered. Nothing goes on Launch until you add it. Looking does
+              not run or change anything.
+            </p>
+          </Help>
+        </div>
+        {draft.roots.map((root, i) => (
           <div className="root-row" key={root.id}>
             <input
               aria-label="Scan root"
@@ -111,6 +154,16 @@ export default function Settings({
                 }
               />
             </label>
+            {/* Once, on the first row's Depth column: it is the same for every row. */}
+            {i === 0 && (
+              <Help topic="Depth">
+                <p>
+                  How many folder levels to look down. 1 looks at each directory
+                  and the folders directly inside it. Use a higher number if
+                  your projects are grouped in subfolders.
+                </p>
+              </Help>
+            )}
             <button
               type="button"
               onClick={() =>
@@ -126,67 +179,93 @@ export default function Settings({
         <button type="button" onClick={addRoot}>
           Add directory
         </button>
-        <details>
-          <summary>Tools and registry connection</summary>
-          <label>
-            Editor executable <small>VS Code is detected when available</small>
-            <div className="field-row">
-              <input
-                value={draft.editor}
-                placeholder={state.editorDetected || "Choose an editor .exe"}
-                onChange={(e) => setDraft({ ...draft, editor: e.target.value })}
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  window.launcher
-                    .pick("editor")
-                    .then((p) => p && setDraft({ ...draft, editor: p }))
-                }
-              >
-                Browse…
-              </button>
-            </div>
-          </label>
-          <label>
-            Connected registry <small>optional, read-only</small>
-            <div className="field-row">
-              <input
-                value={draft.externalRegistry}
-                onChange={(e) =>
-                  setDraft({ ...draft, externalRegistry: e.target.value })
-                }
-                placeholder="Choose your own YAML registry"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  window.launcher
-                    .pick("registry")
-                    .then(
-                      (p) => p && setDraft({ ...draft, externalRegistry: p }),
-                    )
-                }
-              >
-                Connect…
-              </button>
-              <button
-                type="button"
-                onClick={() => setDraft({ ...draft, externalRegistry: "" })}
-              >
-                Disconnect
-              </button>
-            </div>
-          </label>
-        </details>
+        <Section
+          title="Tools and registry connection"
+          help={
+            <p>
+              Choose the program that opens your projects, and connect a port
+              list if your team shares one. Most people can leave both as they
+              are.
+            </p>
+          }
+        >
+          <div className="setting-head">
+            <label htmlFor={editorId}>Editor executable</label>
+            <Help topic="Editor executable">
+              <p>
+                The program that opens when you press Editor on a card. If
+                Launcher found VS Code, you can leave this empty.
+              </p>
+            </Help>
+          </div>
+          <div className="field-row">
+            <input
+              id={editorId}
+              value={draft.editor}
+              placeholder={state.editorDetected || "Choose an editor .exe"}
+              onChange={(e) => setDraft({ ...draft, editor: e.target.value })}
+            />
+            <button
+              type="button"
+              onClick={() =>
+                window.launcher
+                  .pick("editor")
+                  .then((p) => p && setDraft({ ...draft, editor: p }))
+              }
+            >
+              Browse…
+            </button>
+          </div>
+          <div className="setting-head">
+            <label htmlFor={connectedId}>Connected registry</label>
+            <Help topic="Connected registry">
+              <p>
+                A file that lists which app uses which port, usually one your
+                team shares. Launcher reads it and never changes it. Most people
+                leave this empty.
+              </p>
+            </Help>
+          </div>
+          <div className="field-row">
+            <input
+              id={connectedId}
+              value={draft.externalRegistry}
+              onChange={(e) =>
+                setDraft({ ...draft, externalRegistry: e.target.value })
+              }
+              placeholder="Choose your own YAML registry"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                window.launcher
+                  .pick("registry")
+                  .then((p) => p && setDraft({ ...draft, externalRegistry: p }))
+              }
+            >
+              Connect…
+            </button>
+            <button
+              type="button"
+              onClick={() => setDraft({ ...draft, externalRegistry: "" })}
+            >
+              Disconnect
+            </button>
+          </div>
+        </Section>
         {!wizard && (
           <>
-            <details>
-              <summary>Local registry</summary>
-              <p className="muted">
-                Your editable expected ports and ranges. Connected files remain
-                read-only.
-              </p>
+            <Section
+              title="Local registry"
+              help={
+                <p>
+                  Your own list of which app should use which port. The Ports
+                  page compares it with what is running. You can also add apps
+                  on the Ports page. Save registry saves this list right away.
+                  Save settings does not save it.
+                </p>
+              }
+            >
               <textarea
                 aria-label="Local registry YAML"
                 className="code-input"
@@ -209,13 +288,18 @@ export default function Settings({
               >
                 Save registry
               </button>
-            </details>
-            <details>
-              <summary>Import PowerShell folder shortcuts</summary>
-              <p className="muted">
-                Parse literal folder functions. Command functions and the
-                original file stay unchanged.
-              </p>
+            </Section>
+            <Section
+              title="Import PowerShell folder shortcuts"
+              help={
+                <p>
+                  If you have a PowerShell file with functions that jump to
+                  folders, Launcher can make a card for each one. It reads the
+                  file. It does not run it or change it. The cards are added
+                  when you save settings.
+                </p>
+              }
+            >
               <button
                 type="button"
                 onClick={() =>
@@ -281,13 +365,19 @@ export default function Settings({
                   </details>
                 </>
               )}
-            </details>
-            <details>
-              <summary>Portable profile import / export</summary>
-              <p className="muted">
-                Export includes your roots, shortcuts, layout and local
-                registry. Keep personal exports private.
-              </p>
+            </Section>
+            <Section
+              title="Portable profile import / export"
+              help={
+                <p>
+                  Export saves your directories, cards, layout and port list in
+                  one file. Use it to move to another computer. Import replaces
+                  what you have now, and Launcher makes a backup first. The file
+                  contains your folder paths, so share it with care.
+                </p>
+              }
+            >
+              <p className="muted">Keep personal exports private.</p>
               <button
                 type="button"
                 onClick={() =>
@@ -328,9 +418,18 @@ export default function Settings({
                   </button>
                 </div>
               )}
-            </details>
-            <details>
-              <summary>PowerShell integration</summary>
+            </Section>
+            <Section
+              title="PowerShell integration"
+              help={
+                <p>
+                  Lets you type a card's shortcut name in PowerShell to go to
+                  its folder. Launcher writes the commands to a file. You add
+                  one line to your PowerShell profile yourself, because Launcher
+                  never edits it. If you do not use PowerShell, leave this off.
+                </p>
+              }
+            >
               <label className="check">
                 <input
                   type="checkbox"
@@ -350,18 +449,26 @@ export default function Settings({
               </code>
               <p className="muted">
                 Existing command names are skipped. To update a loaded shortcut,
-                remove its old function and reload. Your profile is never
-                modified automatically.
+                remove its old function and reload.
               </p>
-            </details>
-            <details>
-              <summary>Startup and storage</summary>
+            </Section>
+            <Section
+              title="Startup and storage"
+              help={
+                <p>
+                  Start with Windows opens Launcher when you sign in. It changes
+                  right away, without Save settings. If you moved the Launcher
+                  folder and it no longer starts, use Repair startup target. The
+                  folder shown here holds your cards and settings. Keep it when
+                  you update Launcher.
+                </p>
+              }
+            >
               <p data-testid="data-dir" className="path">
                 {state.dataDir}
               </p>
               <p className="muted">
-                Portable updates replace app, preserving its sibling data
-                folder. Repoint scan roots here after moving projects.
+                Repoint scan roots here after moving projects.
               </p>
               <label className="check">
                 <input
@@ -388,7 +495,7 @@ export default function Settings({
               >
                 Repair startup target
               </button>
-            </details>
+            </Section>
           </>
         )}
         {error && (
