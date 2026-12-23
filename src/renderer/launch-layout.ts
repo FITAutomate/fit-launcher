@@ -1,13 +1,17 @@
 import type { Launch, Layout } from "../shared/schema";
 import { groupKey, groupName } from "../shared/launch-groups";
+import {
+  CARD_WIDTH,
+  GAP,
+  HEADER_STEP,
+  PADDING,
+  SHORT_CARD_HEIGHT,
+  columnsFor,
+} from "../shared/board-size";
 
-export const CARD_WIDTH = 320;
-export const GAP = 20;
-export const PADDING = 20;
+export { CARD_WIDTH, GAP, PADDING, HEADER_STEP } from "../shared/board-size";
 export const MIN_ZOOM = 0.01;
 export const HOME_VIEW = { x: PADDING, y: PADDING, zoom: 1 };
-// A multiple of GAP, so every card and header stays on the 20px grid.
-export const HEADER_STEP = 60;
 
 /** One group on the board: its key and its cards in order. */
 export type Section = { key: string; ids: string[] };
@@ -15,24 +19,67 @@ export type Section = { key: string; ids: string[] };
 export type MyOrder = Section[];
 type Card = Pick<Launch, "id" | "group">;
 
-export function gridGeometry(width: number, height: number) {
-  return {
-    columns: Math.max(
-      1,
-      Math.floor((width - PADDING * 2 + GAP) / (CARD_WIDTH + GAP)),
-    ),
-    rowStep: Math.ceil(height / GAP) * GAP + GAP,
-  };
+/**
+ * How the board packs cards. `tall` is the extra height an open short card
+ * adds to its row; missing means none.
+ */
+export type Grid = {
+  columns: number;
+  short: boolean;
+  rowStep: number;
+  tall?: Record<string, number>;
+};
+
+const snap = (height: number) => Math.ceil(height / GAP) * GAP + GAP;
+
+/**
+ * The grid for a board `width` px wide whose tallest card is `height` px.
+ * This is the one place that decides "one column": a board with one column
+ * shows short cards, each row one short card high whatever `height` is, and
+ * an open short card (`open` maps its id to its measured height) makes its
+ * row taller. With two or more columns `open` is ignored.
+ */
+export function gridGeometry(
+  width: number,
+  height: number,
+  open: Record<string, number> = {},
+): Grid {
+  const columns = columnsFor(width);
+  const short = columns === 1;
+  const rowStep = short ? SHORT_CARD_HEIGHT + GAP : snap(height);
+  const tall = short
+    ? Object.fromEntries(
+        Object.entries(open).map(([id, h]) => [
+          id,
+          Math.max(0, snap(h) - rowStep),
+        ]),
+      )
+    : {};
+  return { columns, short, rowStep, tall };
 }
-export type Grid = ReturnType<typeof gridGeometry>;
+
+/** The top of each row of `ids` packed from 0, and where the last row ends. */
+function rowTops(ids: string[], grid: Grid) {
+  const tops: number[] = [];
+  let end = 0;
+  for (let i = 0; i < ids.length; i += grid.columns) {
+    tops.push(end);
+    const extra = ids
+      .slice(i, i + grid.columns)
+      .map((id) => grid.tall?.[id] ?? 0);
+    end += grid.rowStep + Math.max(0, ...extra);
+  }
+  return { tops, end };
+}
 
 export function pack(order: string[], grid: Grid): Layout["positions"] {
+  const { tops } = rowTops(order, grid);
   return Object.fromEntries(
     order.map((id, i) => [
       id,
       {
         x: (i % grid.columns) * (CARD_WIDTH + GAP),
-        y: Math.floor(i / grid.columns) * grid.rowStep,
+        y: tops[Math.floor(i / grid.columns)],
       },
     ]),
   );
@@ -124,13 +171,17 @@ export function byName(
   );
 }
 
-/** A group's place on the board: from its header down to the next header. */
+/**
+ * A group's place on the board: from its header down to the next header.
+ * `ids` are the cards it shows, in order.
+ */
 export type Band = {
   key: string;
   y: number;
   cards: number;
   count: number;
   folded: boolean;
+  ids: string[];
 };
 export type View = {
   positions: Layout["positions"];
@@ -169,23 +220,30 @@ export function rows(
       cards: y,
       count: section.ids.length,
       folded: show.headers && folded.includes(section.key),
+      ids,
     };
     bands.push(band);
     if (show.headers) y = band.cards = y + HEADER_STEP;
     if (band.folded) continue;
     for (const [id, p] of Object.entries(pack(ids, grid)))
       positions[id] = { x: p.x, y: y + p.y };
-    y += Math.ceil(ids.length / grid.columns) * grid.rowStep;
+    y += rowTops(ids, grid).end;
   }
   return { positions, bands, headers: show.headers, end: y };
 }
 
 /**
  * The positions that layout.json keeps: My order, groups open, whatever the
- * board shows. orderFromPositions reads them back to the same My order.
+ * board shows. orderFromPositions reads them back to the same My order. An
+ * open short card is left out (`tall` is dropped), so opening one writes
+ * nothing.
  */
 export function positionsFor(order: MyOrder, grid: Grid) {
-  return rows(order, grid, { folded: [], headers: order.length > 1 }).positions;
+  return rows(
+    order,
+    { ...grid, tall: {} },
+    { folded: [], headers: order.length > 1 },
+  ).positions;
 }
 
 export type Target = { key: string; index: number };
@@ -208,7 +266,13 @@ export function dropTarget(
     0,
     Math.min(grid.columns - 1, Math.round(position.x / (CARD_WIDTH + GAP))),
   );
-  const row = Math.max(0, Math.round((position.y - band.cards) / grid.rowStep));
+  // The row whose top is nearest; past the last row, rows go on at rowStep.
+  const { tops, end } = rowTops(band.ids, grid);
+  const top = (r: number) =>
+    r < tops.length ? tops[r] : end + (r - tops.length) * grid.rowStep;
+  const offset = position.y - band.cards;
+  let row = 0;
+  while ((top(row) + top(row + 1)) / 2 <= offset) row++;
   return { key: band.key, index: row * grid.columns + column };
 }
 

@@ -31,6 +31,7 @@ import { detectEditor, launchAction } from "./launch-actions";
 import { portModel, governed } from "./ports";
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
+import { MIN_WINDOW } from "../shared/board-size";
 const dataDir = dataLocation(process.execPath, process.argv, app.isPackaged);
 app.setPath("userData", path.join(dataDir, "session"));
 app.setAppLogsPath(path.join(dataDir, "logs"));
@@ -147,10 +148,14 @@ else {
       const backgroundColor = () =>
         nativeTheme.shouldUseDarkColors ? "#0d1320" : "#f4f6fb";
       win = new BrowserWindow({
+        // Content sizes, so the smallest window holds what MIN_WINDOW counts
+        // whatever the frame. Electron keeps every later resize, also a
+        // restored one, at or above the minimum.
+        useContentSize: true,
         width: 1350,
         height: 930,
-        minWidth: 850,
-        minHeight: 600,
+        minWidth: MIN_WINDOW.width,
+        minHeight: MIN_WINDOW.height,
         title: "FIT Launcher",
         backgroundColor: backgroundColor(),
         webPreferences: {

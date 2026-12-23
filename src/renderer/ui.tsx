@@ -2,6 +2,16 @@ import React from "react";
 import type { AppState, Workspace, Launch, Discovery } from "../shared/schema";
 import { folderTitle, shortcutTitle } from "../shared/shortcut-title";
 import { launchFor } from "../shared/root-cards";
+
+/**
+ * Closes the open popover the used control is in (the Add menu, More), before
+ * its action runs or opens a dialog. A control outside an open popover is
+ * left alone.
+ */
+export function hidePopover(event: React.SyntheticEvent<HTMLElement>) {
+  const popover = event.currentTarget.closest<HTMLElement>("[popover]");
+  if (popover?.matches(":popover-open")) popover.hidePopover();
+}
 export interface Common {
   state: AppState;
   save: (workspace: Workspace) => Promise<void>;
