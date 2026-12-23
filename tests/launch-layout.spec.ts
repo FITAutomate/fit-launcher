@@ -116,6 +116,7 @@ for (const change of ["add", "remove-other", "remove-dragged"] as const) {
       if (change === "add") {
         await page.getByRole("button", { name: "+ Add", exact: true }).click();
         await page
+          .locator(".add-menu")
           .getByRole("button", { name: "Add shortcut", exact: true })
           .click();
         await page.getByLabel("Name", { exact: true }).fill("new");
@@ -387,6 +388,7 @@ test("80 cards fill the width, scroll, reorder and retain their order across tab
       .toEqual(reordered.filter((id) => id !== "sample-1"));
     await page.getByRole("button", { name: "+ Add", exact: true }).click();
     await page
+      .locator(".add-menu")
       .getByRole("button", { name: "Add shortcut", exact: true })
       .click();
     await page.getByLabel("Name", { exact: true }).fill("Added project");

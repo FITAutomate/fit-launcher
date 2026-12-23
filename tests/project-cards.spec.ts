@@ -69,6 +69,7 @@ test("project title and jump command are separate; discovery stops inside reposi
     ]);
     await page.getByRole("button", { name: "+ Add", exact: true }).click();
     await page
+      .locator(".add-menu")
       .getByRole("button", { name: "Add shortcut", exact: true })
       .click();
     await page.getByLabel("Folder", { exact: true }).fill(plain);
