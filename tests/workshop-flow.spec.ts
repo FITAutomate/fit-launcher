@@ -172,8 +172,9 @@ test("registry UI preserves connected bytes and configuration transfer requires 
     await page.getByLabel("Connected registry", { exact: true }).fill(source);
     await page.getByRole("button", { name: "Save settings" }).click();
     await page.getByRole("button", { name: /Ports/ }).click();
+    // The app's entry in App assignments; a chip on the ranges shows the name too.
     await expect(
-      page.getByText("connected-example", { exact: true }),
+      page.getByRole("article").getByText("connected-example", { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText("Connected · read-only", { exact: true }),
@@ -184,8 +185,9 @@ test("registry UI preserves connected bytes and configuration transfer requires 
     await page.getByLabel("App name").fill("Local example");
     await page.getByLabel("Expected port").fill("65102");
     await page.getByRole("button", { name: "Save assignment" }).click();
+    // The app's entry in App assignments; a chip on the ranges shows the name too.
     await expect(
-      page.getByText("Local example", { exact: true }),
+      page.getByRole("article").getByText("Local example", { exact: true }),
     ).toBeVisible();
     expect(await fs.readFile(source)).toEqual(before);
     await app.evaluate(({ dialog }, file) => {
