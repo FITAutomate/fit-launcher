@@ -131,6 +131,15 @@ export default function ProjectGuide({
     setProblem(null);
     setAnnounce(message);
   }
+  const refused = (r: GuideFailure) =>
+    r.kind === "not-found-or-private" || r.kind === "no-access";
+  // GitHub refused the project: step 3 is where a sign-in starts. The folder
+  // is chosen again after it, because a new check starts a new download.
+  function toSignIn() {
+    setSignIn("needed");
+    setPlace(null);
+    setCurrent(2);
+  }
   const checkGit = () =>
     run(async () => {
       const r = await window.launcher.guideGit();
@@ -158,10 +167,7 @@ export default function ProjectGuide({
         setVersion("");
         setCurrent(0);
       }
-      if (r.kind === "not-found-or-private" || r.kind === "no-access") {
-        setSignIn("needed");
-        setCurrent(2);
-      }
+      if (refused(r)) toSignIn();
       setProblem(r);
     });
   const startSignIn = () =>
@@ -205,7 +211,12 @@ export default function ProjectGuide({
     run(async () => {
       setCurrent(4);
       setAnnounce("Step 4 done. Downloading.");
-      await finished(await window.launcher.guideDownload(), "Step 5 done.");
+      const r = await window.launcher.guideDownload();
+      if (!r.ok && refused(r)) {
+        toSignIn();
+        return setProblem(r);
+      }
+      await finished(r, "Step 5 done.");
     });
   const useExisting = () =>
     run(async () =>
