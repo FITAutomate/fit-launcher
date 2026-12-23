@@ -49,6 +49,34 @@ export function Modal({
     </dialog>
   );
 }
+/** A ? button and the note it shows in place. It holds no setting state. */
+export function Help({
+  topic,
+  children,
+}: {
+  topic: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const id = React.useId();
+  return (
+    <>
+      <button
+        type="button"
+        className="help-toggle"
+        aria-label={`Help: ${topic}`}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        ?
+      </button>
+      <div id={id} className="help-note" hidden={!open}>
+        {children}
+      </div>
+    </>
+  );
+}
 export function Empty({
   title,
   children,
