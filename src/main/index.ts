@@ -159,16 +159,20 @@ else {
           sandbox: true,
         },
       });
-      // MIN_WINDOW is a content size. Electron's content minimum leaves out
-      // the menu bar on Windows, so the minimum is set on the outer size:
-      // MIN_WINDOW plus what the frame and the menu bar take. Electron keeps
-      // every later resize, also a restored one, at or above it.
-      const [outerWidth, outerHeight] = win.getSize();
-      const [contentWidth, contentHeight] = win.getContentSize();
-      win.setMinimumSize(
-        MIN_WINDOW.width + outerWidth - contentWidth,
-        MIN_WINDOW.height + outerHeight - contentHeight,
-      );
+      // MIN_WINDOW is a content size; the minimum is set on the outer size:
+      // MIN_WINDOW plus what the frame and the menu bar take. The menu bar
+      // is laid out only once the window has painted, so the frame is
+      // measured then; measured right after the constructor it leaves the
+      // menu bar out. Electron keeps every later resize, also a restored
+      // one, at or above the minimum.
+      win.once("ready-to-show", () => {
+        const [outerWidth, outerHeight] = win.getSize();
+        const [contentWidth, contentHeight] = win.getContentSize();
+        win.setMinimumSize(
+          MIN_WINDOW.width + outerWidth - contentWidth,
+          MIN_WINDOW.height + outerHeight - contentHeight,
+        );
+      });
       nativeTheme.on("updated", () => {
         if (!win.isDestroyed()) win.setBackgroundColor(backgroundColor());
       });
