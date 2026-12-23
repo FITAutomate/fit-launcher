@@ -70,7 +70,7 @@ test("the window opens again at the size and place it was left", async () => {
   }
 });
 
-test("a window left maximized opens maximized", async () => {
+test("a window left maximized opens maximized, also when it was minimized last", async () => {
   const dir = await profile();
   let { app } = await open(dir);
   try {
@@ -78,6 +78,16 @@ test("a window left maximized opens maximized", async () => {
       BrowserWindow.getAllWindows()[0].maximize(),
     );
     await expect.poll(() => maximized(app)).toBe(true);
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].minimize(),
+    );
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].isMinimized(),
+        ),
+      )
+      .toBe(true);
     await app.close();
     ({ app } = await open(dir));
     expect(await maximized(app)).toBe(true);
@@ -106,20 +116,31 @@ test("a saved place off every screen opens on the main screen, fully visible", a
 });
 
 test("a broken window file opens at the default size, with no error", async () => {
+  // The default size as this machine allows it: a small screen clamps it.
+  const fresh = await profile();
   const dir = await profile("{not json");
-  const { app, page } = await open(dir);
+  const size = (app: ElectronApplication) =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].getSize(),
+    );
+  let app: ElectronApplication | undefined;
   try {
-    expect(
-      await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0].getSize(),
-      ),
-    ).toEqual([1350, 930]);
-    expect(await maximized(app)).toBe(false);
-    const { warnings } = await page.evaluate(() => window.launcher.state());
-    expect(warnings).toEqual([]);
-    await expect(page.getByRole("alert")).toHaveCount(0);
-  } finally {
+    ({ app } = await open(fresh));
+    const expected = await size(app);
     await app.close();
+    app = undefined;
+    const opened = await open(dir);
+    app = opened.app;
+    expect(await size(app)).toEqual(expected);
+    expect(await maximized(app)).toBe(false);
+    const { warnings } = await opened.page.evaluate(() =>
+      window.launcher.state(),
+    );
+    expect(warnings).toEqual([]);
+    await expect(opened.page.getByRole("alert")).toHaveCount(0);
+  } finally {
+    await app?.close();
+    await fs.rm(fresh, { recursive: true, force: true });
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

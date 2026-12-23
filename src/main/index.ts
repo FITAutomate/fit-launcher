@@ -177,13 +177,16 @@ else {
       if (placed.maximized) win.maximize();
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e) => e.preventDefault());
-      // getNormalBounds: a maximized or minimized window keeps the size and
-      // place it restores to.
-      const saveWindow = () =>
+      // getNormalBounds: a maximized window keeps the size and place it
+      // restores to. A minimized window reports itself as not maximized, so
+      // it keeps the state saved before it was minimized.
+      const saveWindow = () => {
+        if (win.isMinimized()) return;
         writeWindowState(dataDir, {
           bounds: win.getNormalBounds(),
           maximized: win.isMaximized(),
         });
+      };
       win.on("resized", saveWindow);
       win.on("moved", saveWindow);
       win.on("maximize", saveWindow);
