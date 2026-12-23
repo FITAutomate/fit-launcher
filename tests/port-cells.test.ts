@@ -1,10 +1,15 @@
 import { test, expect } from "vitest";
 import {
   outsideRanges,
+  pageSummary,
   portCells,
   portState,
+  rangeChips,
   rangeCounts,
+  rangeName,
+  registryLabel,
 } from "../src/renderer/port-cells";
+import { reconcile } from "../src/main/ports";
 import type {
   Listener,
   PortAssignment,
@@ -102,6 +107,7 @@ test("cells name the app and owner, and a port in several registries shows its m
   expect(cell(5100)).toEqual({
     port: 5100,
     state: "wrong-process",
+    apps: ["local-app", "connected-app"],
     label:
       "Port 5100 · local-app, connected-app · Wrong process · node PID 321",
   });
@@ -110,6 +116,7 @@ test("cells name the app and owner, and a port in several registries shows its m
   expect(cell(5105)).toEqual({
     port: 5105,
     state: "service",
+    apps: [],
     label: "Port 5105 · Unassigned · Windows service",
   });
   expect(cell(5106).state).toBe("free");
@@ -118,7 +125,15 @@ test("cells name the app and owner, and a port in several registries shows its m
 test("range counts cover the whole range and outside assignments get their own strip", () => {
   const system = listener(5300, { pid: 4, protected: true });
   const model = snapshot({
-    ranges: { apps: { start: 5100, end: 5299, note: "" } },
+    ranges: {
+      apps: {
+        start: 5100,
+        end: 5299,
+        note: "",
+        origin: "Local registry",
+        name: "apps",
+      },
+    },
     listeners: [
       listener(5100),
       listener(5100, { address: "::1" }),
@@ -141,4 +156,128 @@ test("range counts cover the whole range and outside assignments get their own s
     free: 200 - 2 - 2,
   });
   expect(outsideRanges(model)).toEqual([4000, 6000]);
+});
+
+test("a snapshot range carries its registry and key, and the key stays its identity", () => {
+  const model = reconcile(
+    [],
+    [
+      {
+        registry: {
+          ranges: { web_apps: { start: 4300, end: 4399, note: "Web apps" } },
+          assignments: [],
+        },
+        origin: "C:\\fixtures\\registry\\local-dev-ports.yaml",
+        readOnly: true,
+      },
+    ],
+    1,
+  );
+  expect(model.ranges).toEqual({
+    "C:\\fixtures\\registry\\local-dev-ports.yaml / web_apps": {
+      start: 4300,
+      end: 4399,
+      note: "Web apps",
+      origin: "C:\\fixtures\\registry\\local-dev-ports.yaml",
+      name: "web_apps",
+    },
+  });
+});
+
+// One port in every state, two of them past the 120th port of the range.
+const range = {
+  start: 5100,
+  end: 5299,
+  note: "",
+  origin: "Local registry",
+  name: "apps",
+};
+const system = listener(5104, { pid: 4, protected: true, name: "System" });
+const everyState = snapshot({
+  ranges: { apps: range },
+  systems: [system],
+  listeners: [
+    listener(5110),
+    listener(5101),
+    listener(5102),
+    listener(5103, { pid: 7 }),
+    system,
+  ],
+  assignments: [
+    assignment(5250, { pathExists: false }),
+    assignment(5260),
+    assignment(5101, { verified: "mismatch" }),
+    assignment(5110, { verified: "unknown" }),
+    assignment(5102, { verified: "match" }),
+    assignment(5105, { status: "reserved" }),
+    assignment(5111, { pathExists: false }),
+  ],
+});
+
+test("a folded range shows its live and notable ports, an open one every port in use", () => {
+  const cell = portCells(everyState);
+  const show = (open: boolean) =>
+    rangeChips(range, everyState, cell, open).map((x) => [x.state, x.port]);
+  expect(show(false)).toEqual([
+    ["listening", 5102],
+    ["listening", 5110],
+    ["wrong-process", 5101],
+    ["dead-path", 5111],
+    ["dead-path", 5250],
+    ["unregistered", 5103],
+  ]);
+  expect(show(true)).toEqual([
+    ...show(false),
+    ["service", 5104],
+    ["assigned-down", 5260],
+    ["reserved-down", 5105],
+  ]);
+  expect(show(true).length).toBe(200 - rangeCounts(range, everyState).free);
+});
+
+test("the summary counts live ports once and only the ports the page shows to look at", () => {
+  const model = snapshot({
+    ranges: {
+      a: { ...range, end: 5199 },
+      b: { ...range, start: 5150, name: "b" },
+    },
+    listeners: [
+      listener(5160),
+      listener(5170),
+      listener(6000),
+      listener(7000, { pid: 9 }),
+    ],
+    assignments: [
+      assignment(5160, { verified: "mismatch" }),
+      assignment(5180, { pathExists: false }),
+      assignment(6000, { verified: "unknown" }),
+    ],
+  });
+  // Live: 5160 (wrong process) and 6000 (outside the ranges). To look at:
+  // 5160, the dead path 5180 and the unassigned listener 5170, not 7000.
+  expect(pageSummary(model, portCells(model))).toEqual({ live: 2, look: 3 });
+});
+
+test("a range is named by a short note, else by its key made readable", () => {
+  expect(rangeName({ name: "apps", note: " Web apps " })).toBe("Web apps");
+  expect(rangeName({ name: "apps", note: "Node.js apps" })).toBe(
+    "Node.js apps",
+  );
+  for (const note of [
+    "A note that runs well past forty characters",
+    "Web apps for staging.",
+    "Web apps\nfor staging",
+    "",
+  ])
+    expect(rangeName({ name: "fit_web_astro", note })).toBe("Fit web astro");
+  expect(rangeName({ name: "API-tools" })).toBe("API tools");
+  expect(rangeName({ name: "--" })).toBe("--");
+});
+
+test("the registry of a range shows as its file name", () => {
+  expect(registryLabel("Local registry")).toBe("Local registry");
+  expect(registryLabel("C:\\fixtures\\registry\\local-dev-ports.yaml")).toBe(
+    "local-dev-ports.yaml",
+  );
+  expect(registryLabel("/srv/fixtures/a.yaml")).toBe("a.yaml");
 });

@@ -134,11 +134,16 @@ export interface PortAssignment extends Assignment {
   actualRepo: string;
   conflict: boolean;
 }
+/** A declared range in a snapshot, with the registry it comes from and its key there. */
+export type PortRange = z.infer<typeof RangeSchema> & {
+  origin: string;
+  name: string;
+};
 export interface PortSnapshot {
   at: string;
   listeners: Listener[];
   assignments: PortAssignment[];
-  ranges: Record<string, z.infer<typeof RangeSchema>>;
+  ranges: Record<string, PortRange>;
   drift: Listener[];
   systems: Listener[];
   observed: Listener[];
