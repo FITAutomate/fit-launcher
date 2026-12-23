@@ -178,30 +178,42 @@ else {
       win.setBounds(placed.bounds);
       win.show();
       if (placed.maximized) win.maximize();
+      // What the window opened with, read back after Windows has placed it:
+      // at some display scales it gives a window slightly more than the size
+      // asked for. Compared with this, a window nobody touched writes
+      // nothing, so it does not grow with each start.
+      let saved = JSON.stringify({
+        bounds: win.getNormalBounds(),
+        maximized: placed.maximized,
+      });
       nativeTheme.on("updated", () => {
         if (!win.isDestroyed()) win.setBackgroundColor(backgroundColor());
       });
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e) => e.preventDefault());
-      // Saved only when the person moves, resizes, maximizes or restores the
-      // window, never on start or close: at some display scales Windows
-      // gives a window slightly more than the size asked for, and saving
-      // what it reports on every close would grow it with each start.
+      // Written when the size, the place or maximized differ from what was
+      // last saved, at the end of a drag, on maximize or restore, and on
+      // close, which also catches a snap or a move from the keyboard.
       // getNormalBounds: a maximized window keeps the size and place it
       // restores to. A minimized window reports itself as not maximized, so
       // it keeps the state saved before it was minimized.
       const saveWindow = () => {
         if (win.isMinimized()) return;
-        writeWindowState(dataDir, {
+        const state = {
           bounds: win.getNormalBounds(),
           maximized: win.isMaximized(),
-        });
+        };
+        const text = JSON.stringify(state);
+        if (text === saved) return;
+        saved = text;
+        writeWindowState(dataDir, state);
       };
       win.on("resized", saveWindow);
       win.on("moved", saveWindow);
       win.on("maximize", saveWindow);
       win.on("unmaximize", saveWindow);
       win.on("close", (e) => {
+        saveWindow();
         if (!quitting) {
           e.preventDefault();
           win.hide();

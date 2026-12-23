@@ -42,13 +42,16 @@ const maximized = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].isMaximized(),
   );
-/** Sets the bounds and ends as a drag by the person ends, with "resized". */
+/**
+ * Sets the bounds with no end-of-drag event, as a snap or a move from the
+ * keyboard leaves the window.
+ */
 const leave = (app: ElectronApplication, bounds: Rect) =>
-  app.evaluate(({ BrowserWindow }, bounds) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    win.setBounds(bounds);
-    win.emit("resized");
-  }, bounds);
+  app.evaluate(
+    ({ BrowserWindow }, bounds) =>
+      BrowserWindow.getAllWindows()[0].setBounds(bounds),
+    bounds,
+  );
 const sizes = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0];
@@ -64,7 +67,7 @@ const inside = (r: Rect, a: Rect) =>
   r.x + r.width <= a.x + a.width &&
   r.y + r.height <= a.y + a.height;
 
-test("the window opens again at the size and place it was left", async () => {
+test("the window opens again at the size and place it was left, also when no drag ended there", async () => {
   const dir = await profile();
   let { app } = await open(dir);
   try {
@@ -84,21 +87,28 @@ test("the window opens again at the size and place it was left", async () => {
 });
 
 test("a start and a quit with no move and no resize leave the window file as it was", async () => {
-  const text = JSON.stringify({
-    bounds: { x: 60, y: 20, width: 700, height: 680 },
-    maximized: false,
-  });
-  const dir = await profile(text);
-  try {
-    for (let i = 0; i < 3; i++) {
-      const { app } = await open(dir);
-      await app.close();
-      expect(await fs.readFile(path.join(dir, "window.json"), "utf8")).toBe(
-        text,
-      );
+  // Written in a form the app never writes (maximized first, indented, a
+  // final newline), so any write would change the bytes.
+  for (const maximized of [false, true]) {
+    const text =
+      JSON.stringify(
+        { maximized, bounds: { x: 60, y: 20, width: 700, height: 680 } },
+        null,
+        2,
+      ) + "\n";
+    const dir = await profile(text);
+    try {
+      for (let i = 0; i < 3; i++) {
+        const { app } = await open(dir);
+        await app.close();
+        expect(
+          await fs.readFile(path.join(dir, "window.json"), "utf8"),
+          `maximized: ${maximized}, start ${i + 1}`,
+        ).toBe(text);
+      }
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
     }
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
   }
 });
 
