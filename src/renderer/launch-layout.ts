@@ -86,49 +86,57 @@ export function pack(order: string[], grid: Grid): Layout["positions"] {
 }
 
 /**
- * Reads My order from saved coordinates: cards by row, then column; cards
- * without a position last. A group comes in where its first card comes. This
- * is also how an order saved before Launch had groups becomes My order.
+ * Reads My order from saved coordinates: cards by row, then column, and a
+ * group comes in where its first card comes. Cards without a position are
+ * new to the board and join through reconcile: at the end of a group the
+ * order knows, or in a new group that starts first. This is also how an
+ * order saved before Launch had groups becomes My order.
  */
 export function orderFromPositions(
   launches: Card[],
   positions: Layout["positions"],
 ): MyOrder {
-  const ids = launches
-    .map((entry) => entry.id)
+  const placed = launches
+    .filter((entry) => positions[entry.id])
     .sort((a, b) => {
-      const p = positions[a],
-        q = positions[b];
-      if (!p) return q ? 1 : 0;
-      if (!q) return -1;
+      const p = positions[a.id],
+        q = positions[b.id];
       return p.y - q.y || p.x - q.x;
     });
-  const keys = new Map(launches.map((entry) => [entry.id, groupKey(entry)]));
-  return reconcile(
-    [],
-    ids.map((id) => ({ id, group: keys.get(id)! })),
-  );
+  return reconcile(reconcile([], placed), launches);
+}
+
+/**
+ * The one rule for where a new group goes: a group the order does not know
+ * yet starts first, before the groups it knows. Several new groups keep the
+ * order in which `keys` gives them.
+ */
+function startGroups(order: MyOrder, keys: string[]): MyOrder {
+  const known = new Set(order.map((section) => section.key));
+  const fresh = [...new Set(keys)].filter((key) => !known.has(key));
+  return [...fresh.map((key) => ({ key, ids: [] as string[] })), ...order];
 }
 
 /**
  * Brings My order up to date with the cards: removed cards leave, a card
  * whose group changed goes to the end of its new group, a new card goes to
- * the end of its group, a new group goes last and an empty group goes.
+ * the end of its group, a group the order does not know yet starts first
+ * (see startGroups) and an empty group goes.
  */
 export function reconcile(order: MyOrder, launches: Card[]): MyOrder {
   const keys = new Map(launches.map((entry) => [entry.id, groupKey(entry)]));
-  const next = order.map((section) => ({
+  const kept = order.map((section) => ({
     key: section.key,
     ids: section.ids.filter((id) => keys.get(id) === section.key),
   }));
-  const placed = new Set(next.flatMap((section) => section.ids));
-  for (const entry of launches) {
-    if (placed.has(entry.id)) continue;
-    const key = keys.get(entry.id)!;
-    let section = next.find((item) => item.key === key);
-    if (!section) next.push((section = { key, ids: [] }));
-    section.ids.push(entry.id);
-  }
+  const placed = new Set(kept.flatMap((section) => section.ids));
+  const unplaced = launches.filter((entry) => !placed.has(entry.id));
+  const next = startGroups(
+    kept,
+    unplaced.map((entry) => keys.get(entry.id)!),
+  );
+  for (const entry of unplaced)
+    next.find((item) => item.key === keys.get(entry.id))!.ids.push(entry.id);
   return next.filter((section) => section.ids.length);
 }
 
@@ -280,7 +288,8 @@ export function dropTarget(
  * Moves a card in My order. By hand it goes where it was dropped. A to Z, a
  * card dropped in its own group goes back to its place, and one dropped in
  * another group goes to the end of that group in My order; the board shows it
- * at its place by title. A group that does not exist yet starts first.
+ * at its place by title. A group that does not exist yet starts first (see
+ * startGroups).
  */
 export function moveCard(
   order: MyOrder,
@@ -291,12 +300,14 @@ export function moveCard(
 ): MyOrder {
   const from = order.find((section) => section.ids.includes(id));
   if (!from || (sort === "name" && from.key === key)) return order;
-  const next = order.map((section) => ({
-    key: section.key,
-    ids: section.ids.filter((item) => item !== id),
-  }));
-  let section = next.find((item) => item.key === key);
-  if (!section) next.unshift((section = { key, ids: [] }));
+  const next = startGroups(
+    order.map((section) => ({
+      key: section.key,
+      ids: section.ids.filter((item) => item !== id),
+    })),
+    [key],
+  );
+  const section = next.find((item) => item.key === key)!;
   section.ids.splice(sort === "custom" ? index : section.ids.length, 0, id);
   return next.filter((item) => item.ids.length);
 }

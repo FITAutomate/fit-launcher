@@ -398,9 +398,10 @@ test("80 cards fill the width, scroll, reorder and retain their order across tab
     const added = (
       await page.evaluate(() => window.launcher.state())
     ).workspace.launches.find((entry) => entry.label === "Added project")!;
+    // The dialog's default group is new to this board, so it starts first.
     await expect
       .poll(() => renderedOrder(page))
-      .toEqual([...reordered.filter((id) => id !== "sample-1"), added.id]);
+      .toEqual([added.id, ...reordered.filter((id) => id !== "sample-1")]);
   } finally {
     await app.close();
     await fs.rm(temp, { recursive: true, force: true });

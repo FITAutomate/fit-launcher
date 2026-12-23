@@ -53,7 +53,7 @@ test("an earlier layout becomes My order: groups by first card, order kept insid
   ]);
 });
 
-test("reconcile drops removed cards and puts moved and new cards at the end of their group", () => {
+test("reconcile drops removed cards, puts moved and new cards at the end of their group, and starts a new group first", () => {
   const order: MyOrder = [
     { key: "Alpha", ids: ["a", "b"] },
     { key: "Beta", ids: ["c", "d"] },
@@ -68,9 +68,26 @@ test("reconcile drops removed cards and puts moved and new cards at the end of t
     card("g", "Alpha"),
   ]);
   expect(ids(next)).toEqual([
+    ["Delta", "f"],
     ["Alpha", "b", "g"],
     ["Beta", "c", "d", "a"],
-    ["Delta", "f"],
+  ]);
+});
+
+test("a card without a saved position joins the end of its group, or starts a new group first", () => {
+  const order = orderFromPositions(
+    [
+      card("d", "Delta"),
+      card("a", "Alpha"),
+      card("late", "Beta"),
+      card("b", "Beta"),
+    ],
+    { a: { x: 0, y: 0 }, b: { x: 0, y: 300 } },
+  );
+  expect(ids(order)).toEqual([
+    ["Delta", "d"],
+    ["Alpha", "a"],
+    ["Beta", "b", "late"],
   ]);
 });
 
