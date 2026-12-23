@@ -50,6 +50,7 @@ const topics = (html: string) =>
 test("every setting has one closed Help named for its item, Depth once for many directories", () => {
   const html = render(false);
   expect(topics(html)).toEqual([
+    "Appearance",
     "Directories to scan",
     "Depth",
     "Tools and registry connection",
@@ -66,13 +67,13 @@ test("every setting has one closed Help named for its item, Depth once for many 
   expect(rows).toHaveLength(2);
   expect(rows[0]).toContain('aria-label="Help: Depth"');
   const buttons = [...html.matchAll(/<button[^>]*class="help-toggle"[^>]*>/g)];
-  expect(buttons).toHaveLength(10);
+  expect(buttons).toHaveLength(11);
   for (const [button] of buttons) {
     expect(button).toContain('type="button"');
     expect(button).toContain('aria-expanded="false"');
   }
   const notes = [...html.matchAll(/<div[^>]*class="help-note"[^>]*>/g)];
-  expect(notes).toHaveLength(10);
+  expect(notes).toHaveLength(11);
   for (const [note] of notes) expect(note).toContain("hidden");
 });
 

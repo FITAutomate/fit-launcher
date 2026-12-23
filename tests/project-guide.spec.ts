@@ -226,7 +226,7 @@ test("an empty project is a success and the guide says it is empty", async () =>
   const { app, page } = await start(f.data, f.env);
   try {
     await page
-      .locator(".sidebar-bottom")
+      .getByRole("navigation", { name: "Main navigation" })
       .getByRole("button", { name: "Get a project from GitHub" })
       .click();
     const guide = await toPlace(page, owner + "empty-project");
@@ -257,7 +257,7 @@ test("without Git the guide explains Git and links its download, and the rest of
   });
   try {
     await page
-      .locator(".sidebar-bottom")
+      .getByRole("navigation", { name: "Main navigation" })
       .getByRole("button", { name: "Get a project from GitHub" })
       .click();
     const guide = page.getByRole("dialog");
@@ -277,13 +277,13 @@ test("without Git the guide explains Git and links its download, and the rest of
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: "Discovered", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Find your projects" }),
+      page.getByRole("heading", { name: "Find your next shortcut" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Ports", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Local apps & ports" }),
+      page.getByRole("heading", { name: "Ports", exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "⚙ Settings" }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   } finally {
     await app.close();
@@ -527,7 +527,7 @@ test("a second Esc while the download is stopping leaves the guide open, and it 
     expect(await launches(f.data)).toEqual([]);
     // The guide opens again.
     await page
-      .locator(".sidebar-bottom")
+      .getByRole("navigation", { name: "Main navigation" })
       .getByRole("button", { name: "Get a project from GitHub" })
       .click();
     await expect(

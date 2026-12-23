@@ -2,6 +2,7 @@ import React from "react";
 import YAML from "yaml";
 import {
   RegistrySchema,
+  ThemeSchema,
   type Workspace,
   type Launch,
   type Root,
@@ -43,6 +44,51 @@ function Section({
         {children}
       </div>
     </section>
+  );
+}
+/**
+ * Saves at once, outside the draft, also when Settings closes with Cancel. A
+ * failure shows in Settings, where the person is: a toast lies under the dialog.
+ */
+function Appearance({
+  state,
+  save,
+  onError,
+}: Pick<Common, "state" | "save"> & { onError: (text: string) => void }) {
+  const [saving, setSaving] = React.useState(false);
+  return (
+    <div className="setting-head">
+      <label className="theme-switcher">
+        Appearance
+        <select
+          value={state.workspace.theme}
+          disabled={saving}
+          onChange={async (event) => {
+            const theme = ThemeSchema.parse(event.target.value);
+            setSaving(true);
+            onError("");
+            try {
+              await save({ ...state.workspace, theme });
+            } catch (error) {
+              onError(`Could not save appearance: ${String(error)}`);
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <Help topic="Appearance">
+        <p>
+          Choose System, Light or Dark. System follows Windows while Launcher is
+          open. Your choice is saved at once, also if you close Settings with
+          Cancel.
+        </p>
+      </Help>
+    </div>
   );
 }
 export default function Settings({
@@ -118,7 +164,12 @@ export default function Settings({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     await run(async () => {
-      await save({ ...draft, setupComplete: true });
+      // Appearance saved at once, outside the draft: keep what it saved.
+      await save({
+        ...draft,
+        theme: state.workspace.theme,
+        setupComplete: true,
+      });
       onClose();
     });
   }
@@ -133,6 +184,7 @@ export default function Settings({
             ? "Choose where your projects live. You can change these settings anytime."
             : "App files and your personal workspace data stay separate."}
         </p>
+        {!wizard && <Appearance state={state} save={save} onError={setError} />}
         {wizard && onGuide && (
           <button type="button" onClick={onGuide}>
             Get a project from GitHub

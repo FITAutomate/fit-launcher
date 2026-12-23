@@ -624,7 +624,7 @@ test("while a card is dragged the strip is at the top of the board, also at its 
     const box = (await strip(page).boundingBox())!;
     const board = (await page.getByTestId("launch-board").boundingBox())!;
     const flow = (await page.locator(".react-flow").boundingBox())!;
-    // Over the board tools: the top of the board, above every card.
+    // In the board head: the top of the board, above every card.
     expect(Math.abs(box.y - board.y)).toBeLessThan(2);
     expect(Math.abs(box.y + box.height - flow.y)).toBeLessThan(2);
     await page.mouse.move(box.x + 100, box.y + box.height / 2, { steps: 15 });
@@ -635,6 +635,76 @@ test("while a card is dragged the strip is at the top of the board, also at its 
     await expect
       .poll(() => headerOrder(page))
       .toEqual(["New group", "Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("while a card is dragged the strip's box overlaps neither the header, nor a card, nor a group header, and a drop on it starts a group", async () => {
+  const dir = await profile("strip-boxes");
+  const { app, page } = await open(dir);
+  try {
+    await expect(page.locator(".launch-group-header")).toHaveCount(3);
+    const from = (await page
+      .locator('[data-id="e"] .drag-handle')
+      .boundingBox())!;
+    await page.mouse.move(from.x + 80, from.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 90, from.y + 30, { steps: 3 });
+    await expect(strip(page)).toBeVisible();
+    const box = (await strip(page).boundingBox())!;
+    const banner = (await page.getByRole("banner").boundingBox())!;
+    // What shows of each node: the part inside the board's pane.
+    const nodes = await page.evaluate(() => {
+      const pane = document
+        .querySelector(".react-flow")!
+        .getBoundingClientRect();
+      return Array.from(
+        document.querySelectorAll(
+          ".react-flow__node-repo, .react-flow__node-groupHeader",
+        ),
+      )
+        .map((node) => {
+          const r = node.getBoundingClientRect();
+          const x = Math.max(r.left, pane.left),
+            y = Math.max(r.top, pane.top);
+          return {
+            id: (node as HTMLElement).dataset.id!,
+            x,
+            y,
+            width: Math.min(r.right, pane.right) - x,
+            height: Math.min(r.bottom, pane.bottom) - y,
+          };
+        })
+        .filter((r) => r.width > 0 && r.height > 0);
+    });
+    expect(nodes.length).toBeGreaterThan(3);
+    const overlap = (
+      a: { x: number; y: number; width: number; height: number },
+      b: { x: number; y: number; width: number; height: number },
+    ) =>
+      a.x < b.x + b.width &&
+      b.x < a.x + a.width &&
+      a.y < b.y + b.height &&
+      b.y < a.y + a.height;
+    expect(overlap(box, banner)).toBe(false);
+    for (const node of nodes) expect(overlap(box, node), node.id).toBe(false);
+    // Nothing lies over it where the drop lands. The strip lets the pointer
+    // through to the band it fills.
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    expect(
+      await page.evaluate(
+        ({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".board-head"),
+        center,
+      ),
+    ).toBe(true);
+    await page.mouse.move(center.x, center.y, { steps: 15 });
+    await page.mouse.up();
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["New group", "Alpha", "Beta"]);
+    await expect.poll(() => groupOf(page, "e")).toBe("New group");
   } finally {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });

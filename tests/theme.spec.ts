@@ -1,10 +1,22 @@
-import { test, expect, _electron as electron } from "@playwright/test";
+import {
+  test,
+  expect,
+  _electron as electron,
+  type Page,
+} from "@playwright/test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 const light = "rgb(244, 246, 251)";
 const dark = "rgb(13, 19, 32)";
+/** Appearance is in Settings. */
+async function openAppearance(page: Page) {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  return page
+    .getByRole("dialog")
+    .getByRole("combobox", { name: "Appearance", exact: true });
+}
 
 test("new profiles follow Windows by default and System responds to live color-scheme changes", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-theme-system-"));
@@ -15,9 +27,8 @@ test("new profiles follow Windows by default and System responds to live color-s
   try {
     const page = await app.firstWindow();
     await page.getByRole("button", { name: "Skip for now" }).click();
-    await expect(
-      page.getByRole("combobox", { name: "Appearance", exact: true }),
-    ).toHaveValue("system");
+    const appearance = await openAppearance(page);
+    await expect(appearance).toHaveValue("system");
     const native = await app.evaluate(({ nativeTheme }) => ({
       source: nativeTheme.themeSource,
       dark: nativeTheme.shouldUseDarkColors,
@@ -32,9 +43,7 @@ test("new profiles follow Windows by default and System responds to live color-s
     await expect(page.locator("html")).toHaveCSS("background-color", light);
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("html")).toHaveCSS("background-color", dark);
-    await expect(
-      page.getByRole("combobox", { name: "Appearance", exact: true }),
-    ).toHaveValue("system");
+    await expect(appearance).toHaveValue("system");
     expect(
       await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource),
     ).toBe("system");
@@ -64,12 +73,10 @@ test("Light and Dark apply throughout the app, persist on restart and can return
   });
   try {
     let page = await app.firstWindow();
-    let appearance = page.getByRole("combobox", {
-      name: "Appearance",
-      exact: true,
-    });
-    await expect(appearance).toHaveValue("system");
+    await expect(page.locator(".repo-card")).toBeVisible();
     for (const theme of ["light", "dark"] as const) {
+      const appearance = await openAppearance(page);
+      if (theme === "light") await expect(appearance).toHaveValue("system");
       await appearance.selectOption(theme);
       await expect(appearance).toBeEnabled();
       await expect(appearance).toHaveValue(theme);
@@ -80,11 +87,6 @@ test("Light and Dark apply throughout the app, persist on restart and can return
         "background-color",
         theme === "light" ? light : dark,
       );
-      await expect(page.locator(".repo-card")).toBeVisible();
-      await page.screenshot({ path: `test-results/theme-${theme}-launch.png` });
-      await page
-        .getByRole("button", { name: "Settings", exact: false })
-        .click();
       await expect(page.getByRole("dialog")).toHaveCSS(
         "background-color",
         theme === "light" ? "rgb(255, 255, 255)" : "rgb(24, 36, 56)",
@@ -92,7 +94,20 @@ test("Light and Dark apply throughout the app, persist on restart and can return
       await page.screenshot({
         path: `test-results/theme-${theme}-settings.png`,
       });
-      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      // Save settings keeps the choice; Cancel does not undo it either.
+      await page
+        .getByRole("button", {
+          name: theme === "light" ? "Save settings" : "Cancel",
+          exact: true,
+        })
+        .click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(
+        JSON.parse(await fs.readFile(path.join(dir, "workspace.json"), "utf8"))
+          .theme,
+      ).toBe(theme);
+      await expect(page.locator(".repo-card")).toBeVisible();
+      await page.screenshot({ path: `test-results/theme-${theme}-launch.png` });
       await page
         .getByRole("button", { name: "Discovered", exact: true })
         .click();
@@ -116,10 +131,7 @@ test("Light and Dark apply throughout the app, persist on restart and can return
       colorScheme: null,
     });
     page = await app.firstWindow();
-    appearance = page.getByRole("combobox", {
-      name: "Appearance",
-      exact: true,
-    });
+    const appearance = await openAppearance(page);
     await expect(appearance).toHaveValue("dark");
     await expect(page.locator("html")).toHaveCSS("background-color", dark);
     await appearance.selectOption("system");
@@ -141,7 +153,7 @@ test("Light and Dark apply throughout the app, persist on restart and can return
       JSON.stringify(concurrent),
     );
     await appearance.selectOption("light");
-    await expect(page.getByRole("alert")).toContainText(
+    await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
       "Could not save appearance",
     );
     await expect(appearance).toBeEnabled();

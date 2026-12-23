@@ -67,8 +67,10 @@ test("project title and jump command are separate; discovery stops inside reposi
     await expect(page.locator(".discovery-card strong")).toHaveText([
       "Other Project",
     ]);
+    await page.getByRole("button", { name: "+ Add", exact: true }).click();
     await page
-      .getByRole("button", { name: "+ Add shortcut", exact: true })
+      .locator(".add-menu")
+      .getByRole("button", { name: "Add shortcut", exact: true })
       .click();
     await page.getByLabel("Folder", { exact: true }).fill(plain);
     await page.getByLabel("Group", { exact: true }).focus();

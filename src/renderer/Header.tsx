@@ -1,0 +1,147 @@
+import React from "react";
+import { Icon, type IconName } from "./icons";
+
+export const PAGES = ["Launch", "Discovered", "Ports"] as const;
+export type Page = (typeof PAGES)[number];
+const pageIcons: Record<Page, IconName> = {
+  Launch: "launch",
+  Discovered: "discovered",
+  Ports: "ports",
+};
+
+/** Closes the popover the pressed button is in, before its action opens a dialog. */
+const hide = (event: React.MouseEvent<HTMLElement>) =>
+  event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+
+/**
+ * Icons only until the pointer or the keyboard focus is in the bar; then each
+ * shows its word. styles.css opens it from :hover and :focus-visible, so its
+ * open state is the browser's and nothing is kept for it.
+ */
+function IconButton({
+  icon,
+  name,
+  word = name,
+  current,
+  onClick,
+  children,
+}: {
+  icon: IconName;
+  name: string;
+  word?: string;
+  current?: boolean;
+  onClick: () => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <button
+      className="icon-button"
+      aria-label={name}
+      title={name}
+      aria-current={current ? "page" : undefined}
+      onClick={onClick}
+    >
+      <Icon name={icon} />
+      <span className="icon-word">
+        {word}
+        {children}
+      </span>
+    </button>
+  );
+}
+
+export default function Header(props: {
+  page: Page;
+  onPage: (page: Page) => void;
+  count: number;
+  query: string;
+  onQuery: (query: string) => void;
+  onAddShortcut: () => void;
+  onAddDirectory: () => void;
+  onGuide: () => void;
+  onSettings: () => void;
+  onFeedback: () => void;
+  /** Where Launch paints its board tools. */
+  toolsSlot: (element: HTMLDivElement | null) => void;
+}) {
+  const addId = React.useId();
+  return (
+    <header className="app-header">
+      <div className="header-row">
+        <div className="brand">
+          <span className="brand-icon" aria-hidden="true">
+            ⌘
+          </span>
+          <h1>FIT Launcher</h1>
+        </div>
+        <input
+          className="search"
+          aria-label="Search"
+          placeholder={"Search " + props.page.toLowerCase() + "…"}
+          value={props.query}
+          onChange={(event) => props.onQuery(event.target.value)}
+        />
+        <div className="header-tools" ref={props.toolsSlot} />
+        <button className="primary add-button" popoverTarget={addId}>
+          + Add
+        </button>
+        <div id={addId} popover="auto" className="add-menu">
+          <button
+            onClick={(event) => {
+              hide(event);
+              props.onAddShortcut();
+            }}
+          >
+            Add shortcut
+          </button>
+          <button
+            onClick={(event) => {
+              hide(event);
+              props.onAddDirectory();
+            }}
+          >
+            Add directory
+          </button>
+        </div>
+      </div>
+      <div className="icon-bar-row">
+        <nav className="icon-bar" aria-label="Main navigation">
+          <div className="icon-group">
+            {PAGES.map((name) => (
+              <IconButton
+                key={name}
+                icon={pageIcons[name]}
+                name={name}
+                current={props.page === name}
+                onClick={() => props.onPage(name)}
+              >
+                {name === "Launch" && (
+                  <small className="icon-count">{props.count}</small>
+                )}
+              </IconButton>
+            ))}
+            <IconButton
+              icon="guide"
+              name="Get a project from GitHub"
+              word="Get a project"
+              onClick={props.onGuide}
+            />
+          </div>
+          {/* The end keeps room for a Keep on top pin. */}
+          <div className="icon-group end">
+            <IconButton
+              icon="settings"
+              name="Settings"
+              onClick={props.onSettings}
+            />
+            <IconButton
+              icon="feedback"
+              name="Send feedback"
+              onClick={props.onFeedback}
+            />
+          </div>
+        </nav>
+      </div>
+    </header>
+  );
+}
