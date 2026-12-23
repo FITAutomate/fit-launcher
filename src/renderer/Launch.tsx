@@ -119,7 +119,8 @@ function Board(props: BoardProps) {
     positions = layout.current.positions,
     viewport = flow.getViewport(),
   ) {
-    const next = { schemaVersion: 1 as const, positions, viewport };
+    // Spread, so the values this board does not own survive every write.
+    const next = { ...layout.current, positions, viewport };
     layout.current = next;
     commitLayout(next);
   }
