@@ -114,8 +114,9 @@ for (const change of ["add", "remove-other", "remove-dragged"] as const) {
         };
       }, temp);
       if (change === "add") {
+        await page.getByRole("button", { name: "+ Add", exact: true }).click();
         await page
-          .getByRole("button", { name: "+ Add shortcut", exact: true })
+          .getByRole("button", { name: "Add shortcut", exact: true })
           .click();
         await page.getByLabel("Name", { exact: true }).fill("new");
         await page.getByLabel("Folder", { exact: true }).fill(temp);
@@ -384,8 +385,9 @@ test("80 cards fill the width, scroll, reorder and retain their order across tab
     await expect
       .poll(() => renderedOrder(page))
       .toEqual(reordered.filter((id) => id !== "sample-1"));
+    await page.getByRole("button", { name: "+ Add", exact: true }).click();
     await page
-      .getByRole("button", { name: "+ Add shortcut", exact: true })
+      .getByRole("button", { name: "Add shortcut", exact: true })
       .click();
     await page.getByLabel("Name", { exact: true }).fill("Added project");
     await page.getByLabel("Folder", { exact: true }).fill(temp);

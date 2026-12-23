@@ -129,117 +129,179 @@ code {
 }
 .app-shell {
   display: flex;
+  flex-direction: column;
   height: 100vh;
   overflow: hidden;
 }
-.sidebar {
-  width: 225px;
-  flex-shrink: 0;
-  background: light-dark(#eaf0f9, #111a2a);
-  border-right: 1px solid light-dark(#cdd7e7, #263147);
+/* The frame: two rows. The second, the icon bar, opens over the board. */
+.app-header {
+  --row-height: 44px;
+  --bar-height: 36px;
+  --bar-open-height: 58px;
+  --header-bg: light-dark(#ffffff, #131d2d);
+  flex: none;
+  position: relative;
+  z-index: 20;
+  background: var(--header-bg);
+  border-bottom: 1px solid light-dark(#cdd7e7, #263147);
+}
+.header-row {
+  height: var(--row-height);
   display: flex;
-  flex-direction: column;
-  padding: 25px 17px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 44px;
+  gap: 8px;
+  flex: none;
 }
 .brand-icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 40px;
+  width: 24px;
+  height: 26px;
   color: light-dark(#35478b, #b4c1ff);
   background: light-dark(#e0e6ff, #293566);
   border: 1px solid light-dark(#9baade, #4e60a8);
-  border-radius: 10px;
-  font-size: 27px;
+  border-radius: 7px;
+  font-size: 17px;
 }
 .brand h1 {
-  font-size: 19px;
-  letter-spacing: -0.4px;
+  font-size: 15px;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
 }
-.brand small {
-  display: block;
-  font-size: 8px;
-  letter-spacing: 1px;
-  margin-top: 5px;
-  color: light-dark(#52627a, #8c9ab8);
-}
-nav {
-  display: grid;
-  gap: 10px;
-}
-nav button {
+.header-tools {
   display: flex;
   align-items: center;
-  gap: 12px;
-  border: 1px solid transparent;
-  background: transparent;
-  text-align: left;
-  padding: 12px;
-  color: light-dark(#4b5e79, #a0aec5);
-}
-nav button span {
-  font-size: 20px;
-  width: 20px;
-}
-nav button small {
+  gap: 6px;
+  flex: none;
   margin-left: auto;
 }
-nav button.active {
-  color: light-dark(#243f84, #eef1ff);
-  border-color: light-dark(#a9bce1, #465a92);
-  background: light-dark(#dae5fc, #253456);
-}
-.sidebar-bottom {
-  margin-top: auto;
-  display: grid;
-  gap: 20px;
-}
-.sidebar-bottom p {
+.header-tools button,
+.header-tools select,
+.add-button {
+  width: auto;
+  padding: 5px 10px;
   font-size: 12px;
-  color: light-dark(#52627a, #7f91af);
 }
-.sidebar-bottom > small {
-  font-size: 9px;
-  letter-spacing: 1px;
+.add-button {
+  flex: none;
+  anchor-name: --add;
 }
-.sidebar-bottom button {
+.add-menu {
+  position-anchor: --add;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  margin: 4px 0 0;
+  padding: 4px;
+  gap: 2px;
+  border: 1px solid light-dark(#c0ccdd, #33415a);
+  border-radius: 8px;
+  background: var(--header-bg);
+  color: inherit;
+  box-shadow: 0 8px 22px light-dark(#2437541a, #0006);
+}
+.add-menu:popover-open {
+  display: grid;
+}
+.add-menu button {
   text-align: left;
   background: transparent;
+  border-color: transparent;
+  font-size: 13px;
 }
-.workspace {
-  min-width: 0;
-  flex: 1;
+.icon-bar-row {
+  height: var(--bar-height);
+  position: relative;
+}
+/* Opens a moment after the pointer or keyboard focus comes in, so a pointer
+   that only crosses it leaves it shut; it closes a moment after both leave. */
+.icon-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--bar-height);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 0 8px;
+  overflow: hidden;
+  background: var(--header-bg);
+  transition: height 120ms ease 100ms;
+}
+.icon-bar:is(:hover, :has(:focus-visible)) {
+  height: var(--bar-open-height);
+  border-bottom: 1px solid light-dark(#cdd7e7, #263147);
+  box-shadow: 0 8px 18px light-dark(#2437541f, #0006);
+  transition-delay: 150ms;
+}
+.icon-group {
+  display: flex;
+  gap: 4px;
+}
+/* Room for a Keep on top pin at the end. */
+.icon-group.end {
+  padding-inline-end: 40px;
+}
+.icon-button {
   display: flex;
   flex-direction: column;
-}
-.toolbar {
-  min-height: 94px;
-  display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 18px 25px;
-  border-bottom: 1px solid light-dark(#cdd7e7, #263147);
-  background: light-dark(#ffffff, #131d2d);
+  gap: 2px;
+  min-width: 52px;
+  padding: 7px 10px 4px;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  color: light-dark(#4b5e79, #a0aec5);
 }
-.toolbar h2 {
-  font-size: 21px;
-  margin-bottom: 6px;
+.icon-button:hover {
+  background: light-dark(#eef2fa, #1c283c);
+  border-color: transparent;
 }
-.toolbar > div {
-  margin-right: auto;
+/* The open page: colour, a bar under its icon and a heavier word. */
+.icon-button[aria-current="page"] {
+  color: light-dark(#243f84, #eef1ff);
+  background: light-dark(#e6edfc, #22304e);
+  font-weight: 600;
+}
+.icon-button[aria-current="page"] svg {
+  box-shadow: 0 3px 0 currentColor;
+}
+.icon-word {
+  font-size: 11px;
+  line-height: 18px;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 120ms,
+    visibility 0s linear 120ms;
+}
+.icon-bar:is(:hover, :has(:focus-visible)) .icon-word {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 150ms;
+}
+.icon-count {
+  margin-left: 4px;
+  font-size: 10px;
 }
 .search {
-  max-width: 230px;
+  flex: 1 1 220px;
+  min-width: 110px;
+  max-width: 280px;
+  padding: 6px 10px;
   background: light-dark(#f5f7fc, #0e1726);
 }
 .content {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 26px;
 }
@@ -248,7 +310,8 @@ nav button.active {
   overflow: hidden;
 }
 .app-footer {
-  height: 33px;
+  flex: none;
+  height: 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -278,31 +341,34 @@ nav button.active {
 }
 .board {
   height: 100%;
+  display: flex;
+  flex-direction: column;
   position: relative;
   background: light-dark(#f1f4fa, #0d1523);
 }
-.board-tools {
-  height: 50px;
+/* The one rule for the new-group strip's height and place: a band at the top
+   of the board, under the header and above every card. */
+.board-head {
+  flex: none;
+  height: 34px;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 22px;
+  padding: 0 16px;
+  font-size: 12px;
+  color: light-dark(#52627a, #8798b4);
   border-bottom: 1px solid light-dark(#cdd7e7, #243047);
   background: light-dark(#f8faff, #121d2c);
 }
-.board-tools span {
-  margin-right: auto;
-  font-size: 12px;
-  color: light-dark(#52627a, #8798b4);
+.board-head > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.board-tools button,
-.board-tools select {
-  width: auto;
-  padding: 5px 10px;
-  font-size: 12px;
-}
-.board .react-flow {
-  height: calc(100% - 50px) !important;
+.board-canvas {
+  flex: 1;
+  min-height: 0;
+  position: relative;
 }
 .repo-card {
   width: 320px;
@@ -496,23 +562,20 @@ nav button.active {
   padding: 5px 8px;
   font-size: 14px;
 }
-/* Over the board tools while a card is dragged: at the top of the visible
-   board, and over no card. */
+/* Fills .board-head while a card is dragged. Above the open icon bar, which
+   may lie over the band. */
 .launch-new-group {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 10;
+  inset: 0;
+  z-index: 30;
   display: grid;
   place-items: center;
-  height: 50px;
   pointer-events: none;
   border: 2px dashed light-dark(#8a9bb8, #5a6c8c);
-  border-radius: 12px;
+  border-radius: 8px;
   color: light-dark(#3d4d68, #c0cde3);
   background: light-dark(#f8faff, #121d2c);
-  font-size: 14px;
+  font-size: 13px;
 }
 .card-foot {
   border-top: 1px solid light-dark(#c6d2e4, #35435b);
@@ -1087,33 +1150,6 @@ summary {
   margin-top: 20px;
 }
 @media (max-width: 1150px) {
-  .sidebar {
-    width: 180px;
-    padding: 22px 12px;
-  }
-  .brand h1 {
-    font-size: 16px;
-  }
-  .brand small {
-    font-size: 7px;
-  }
-  .toolbar {
-    gap: 8px;
-    padding: 17px;
-  }
-  .toolbar h2 {
-    font-size: 18px;
-  }
-  .toolbar > div small {
-    display: none;
-  }
-  .search {
-    max-width: 180px;
-  }
-  .toolbar button {
-    font-size: 12px;
-    padding: 8px;
-  }
   .content {
     padding: 18px;
   }
@@ -1130,21 +1166,6 @@ summary {
 @media (max-width: 900px) {
   .ports-columns {
     grid-template-columns: 1fr;
-  }
-  .search {
-    max-width: 140px;
-  }
-  .toolbar > div {
-    display: none;
-  }
-  .board-tools span {
-    display: none;
-  }
-  .board-tools {
-    justify-content: flex-end;
-  }
-  .app-footer span:last-child {
-    display: none;
   }
 }
 :root .section-toolbar {
@@ -1190,6 +1211,7 @@ summary {
   font-size: 12px;
 }
 .theme-switcher select {
+  width: auto;
   padding: 8px 10px;
 }
 .sr-only {

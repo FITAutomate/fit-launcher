@@ -8,23 +8,22 @@ import type {
   Workspace,
   Layout,
 } from "../shared/schema";
-import { ThemeSchema } from "../shared/schema";
 import LaunchBoard from "./Launch";
 import Discovered from "./Discovered";
 import Ports from "./Ports";
 import Settings from "./Settings";
 import Feedback from "./Feedback";
 import ProjectGuide from "./ProjectGuide";
+import Header, { type Page } from "./Header";
 import { ShortcutEditor } from "./ui";
 import "./styles.css";
 function App() {
   const [state, setState] = React.useState<AppState | null>(null),
-    [tab, setTab] = React.useState<"Launch" | "Discovered" | "Ports">("Launch"),
+    [tab, setTab] = React.useState<Page>("Launch"),
     [feedback, setFeedback] = React.useState(false),
     [guide, setGuide] = React.useState(false),
     [query, setQuery] = React.useState(""),
     [settings, setSettings] = React.useState(false),
-    [themeSaving, setThemeSaving] = React.useState(false),
     [wizard, setWizard] = React.useState(false),
     [editing, setEditing] = React.useState<{
       entry?: Launch;
@@ -34,7 +33,9 @@ function App() {
       text: string;
       error: boolean;
     } | null>(null),
-    [failure, setFailure] = React.useState("");
+    [failure, setFailure] = React.useState(""),
+    // Header renders the element; Launch paints its board tools into it.
+    [toolsSlot, setToolsSlot] = React.useState<HTMLDivElement | null>(null);
   const toastTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -108,152 +109,62 @@ function App() {
       </main>
     );
   const common = { state, save, refresh, notify };
+  const openSettings = () => {
+    setWizard(false);
+    setSettings(true);
+  };
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-icon">⌘</span>
-          <div>
-            <h1>FIT Launcher</h1>
-            <small>YOUR WORKSPACE, WITHIN REACH</small>
-          </div>
+      <Header
+        page={tab}
+        onPage={(name) => {
+          setTab(name);
+          setQuery("");
+        }}
+        count={state.workspace.launches.length}
+        query={query}
+        onQuery={setQuery}
+        onAddShortcut={() => setEditing({})}
+        onAddDirectory={openSettings}
+        onGuide={() => setGuide(true)}
+        onSettings={openSettings}
+        onFeedback={() => setFeedback(true)}
+        toolsSlot={setToolsSlot}
+      />
+      {state.warnings.map((x) => (
+        <div className="warning banner" role="alert" key={x}>
+          {x}
         </div>
-        <nav aria-label="Main navigation">
-          {(["Launch", "Discovered", "Ports"] as const).map((name, i) => (
-            <button
-              key={name}
-              aria-label={name}
-              className={tab === name ? "active" : ""}
-              onClick={() => {
-                setTab(name);
-                setQuery("");
-              }}
-            >
-              <span>{["▦", "⌕", "◉"][i]}</span>
-              {name}
-              {name === "Launch" && (
-                <small>{state.workspace.launches.length}</small>
-              )}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <p>
-            Open what you need.
-            <br />
-            Close it when you’re done.
-            <br />
-            Your launcher stays here.
-          </p>
-          <label className="theme-switcher">
-            Appearance
-            <select
-              value={state.workspace.theme}
-              disabled={themeSaving}
-              onChange={async (event) => {
-                const theme = ThemeSchema.parse(event.target.value);
-                setThemeSaving(true);
-                try {
-                  await save({ ...state.workspace, theme });
-                } catch (error) {
-                  notify(`Could not save appearance: ${String(error)}`, true);
-                } finally {
-                  setThemeSaving(false);
-                }
-              }}
-            >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-          <button onClick={() => setGuide(true)}>
-            Get a project from GitHub
-          </button>
-          <button
-            onClick={() => {
-              setWizard(false);
-              setSettings(true);
-            }}
-          >
-            ⚙ Settings
-          </button>
-          <button onClick={() => setFeedback(true)}>Send feedback</button>
-          <small>WINDOWS · {state.version}</small>
-        </div>
-      </aside>
-      <main className="workspace">
-        <header className="toolbar">
-          <div>
-            <h2>
-              {tab === "Launch"
-                ? "Your launchpad"
-                : tab === "Discovered"
-                  ? "Find your projects"
-                  : "Local apps & ports"}
-            </h2>
-            <small>
-              {tab === "Launch"
-                ? "A quick jump into the tools you need"
-                : tab === "Discovered"
-                  ? "Repositories and project folders from your scan roots"
-                  : "Live Windows listeners and expected assignments"}
-            </small>
-          </div>
-          <input
-            className="search"
-            aria-label="Search"
-            placeholder={"Search " + tab.toLowerCase() + "…"}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+      ))}
+      <main className={"content " + (tab === "Launch" ? "canvas-content" : "")}>
+        {tab === "Launch" ? (
+          <LaunchBoard
+            key={layoutEpoch}
+            {...common}
+            commitLayout={commitLayout}
+            toolsSlot={toolsSlot}
+            query={query}
+            edit={(entry) => setEditing({ entry })}
+            onGuide={() => setGuide(true)}
           />
-          <button
-            onClick={() => {
-              setWizard(false);
-              setSettings(true);
-            }}
-          >
-            Add directory
-          </button>
-          <button className="primary" onClick={() => setEditing({})}>
-            + Add shortcut
-          </button>
-        </header>
-        {state.warnings.map((x) => (
-          <div className="warning banner" role="alert" key={x}>
-            {x}
-          </div>
-        ))}
-        <div
-          className={"content " + (tab === "Launch" ? "canvas-content" : "")}
-        >
-          {tab === "Launch" ? (
-            <LaunchBoard
-              key={layoutEpoch}
-              {...common}
-              commitLayout={commitLayout}
-              query={query}
-              edit={(entry) => setEditing({ entry })}
-              onGuide={() => setGuide(true)}
-            />
-          ) : tab === "Discovered" ? (
-            <Discovered
-              {...common}
-              query={query}
-              add={(discovery) => setEditing({ discovery })}
-            />
-          ) : (
-            <Ports {...common} query={query} />
-          )}
-        </div>
-        <footer className="app-footer">
-          <span>
-            <i className="status-dot good" />
-            Workspace saved locally
-          </span>
-          <span>Closing this window keeps Launcher in the tray</span>
-        </footer>
+        ) : tab === "Discovered" ? (
+          <Discovered
+            {...common}
+            query={query}
+            add={(discovery) => setEditing({ discovery })}
+          />
+        ) : (
+          <Ports {...common} query={query} />
+        )}
       </main>
+      <footer className="app-footer">
+        <span>
+          <i className="status-dot good" />
+          Workspace saved locally
+        </span>
+        <span>Closing this window keeps Launcher in the tray</span>
+        <span>Windows · {state.version}</span>
+      </footer>
       {settings && (
         <Settings
           {...common}
