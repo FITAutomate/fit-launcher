@@ -254,8 +254,10 @@ test("a card or a new directory that reaches a scan directory by another path co
       path.join(real, "projects"),
     );
     await settings(page);
-    await page.getByRole("button", { name: "Add directory" }).click();
-    const alert = page.getByRole("alert");
+    // Launch has its own Add directory and alerts: use the Settings dialog's.
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Add directory" }).click();
+    const alert = dialog.getByRole("alert");
     await expect(alert).toContainText("is already a directory to scan, as");
     await expect(alert).toContainText(path.join(alias, "projects"));
     await expect(page.locator(".root-row")).toHaveCount(1);
