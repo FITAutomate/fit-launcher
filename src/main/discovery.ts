@@ -89,16 +89,34 @@ const ignored = new Set([
   "$recycle.bin",
   "system volume information",
 ]);
-/** Each Launch card's folder, compared without case, with the card's ID. */
-export function launchedFolders(workspace: Workspace): Map<string, string> {
+/**
+ * The key that says two paths are one folder: its real path, compared without
+ * case, so a link, a junction or a second drive name reaches the same key. The
+ * resolved path when the folder cannot be read.
+ */
+export async function folderKey(folder: string): Promise<string> {
+  try {
+    return (await fs.realpath(folder)).toLowerCase();
+  } catch {
+    return path.resolve(folder).toLowerCase();
+  }
+}
+/** Each Launch card's folder, by `folderKey`, with the card's ID. */
+export async function launchedFolders(
+  workspace: Workspace,
+): Promise<Map<string, string>> {
   return new Map(
-    workspace.launches.map((x) => {
-      try {
-        return [resolveLaunch(workspace, x).toLowerCase(), x.id];
-      } catch {
-        return ["", x.id];
-      }
-    }),
+    await Promise.all(
+      workspace.launches.map(async (x): Promise<[string, string]> => {
+        let folder: string;
+        try {
+          folder = resolveLaunch(workspace, x);
+        } catch {
+          return ["", x.id];
+        }
+        return [await folderKey(folder), x.id];
+      }),
+    ),
   );
 }
 export async function discover(
@@ -107,7 +125,7 @@ export async function discover(
 ): Promise<Discovery[]> {
   const found: Discovery[] = [];
   const seen = new Set<string>();
-  const mapped = launchedFolders(workspace);
+  const mapped = await launchedFolders(workspace);
   let visited = 0;
   for (const root of workspace.roots) {
     async function walk(folder: string, depth: number): Promise<void> {
@@ -116,12 +134,11 @@ export async function discover(
         throw Error(
           "Scan limit reached. Choose narrower roots or a smaller depth.",
         );
-      let real: string;
+      const key = await folderKey(folder);
+      if (seen.has(key)) return;
+      seen.add(key);
       let entries: import("node:fs").Dirent[];
       try {
-        real = (await fs.realpath(folder)).toLowerCase();
-        if (seen.has(real)) return;
-        seen.add(real);
         entries = await fs.readdir(folder, { withFileTypes: true });
       } catch {
         return;
@@ -137,7 +154,7 @@ export async function discover(
             : names.has("compose.yaml") || names.has("docker-compose.yml")
               ? "Compose"
               : "";
-      if ((isRepo || hint) && !mapped.has(path.resolve(folder).toLowerCase())) {
+      if ((isRepo || hint) && !mapped.has(key)) {
         const stat = await fs.stat(folder);
         found.push({
           path: folder,
