@@ -6,7 +6,12 @@ import {
   type Launch,
   type Root,
 } from "../shared/schema";
-import { removeRoot, rootCards } from "../shared/root-cards";
+import {
+  removeRoot,
+  rootCardPaths,
+  rootCards,
+  type FolderKeys,
+} from "../shared/root-cards";
 import { Help, Modal, type Common } from "./ui";
 /** A settings section whose head, and its Help, stay visible while it is closed. */
 function Section({
@@ -62,11 +67,14 @@ export default function Settings({
   > | null>(null);
   const [transfer, setTransfer] = React.useState("");
   const [removing, setRemoving] = React.useState<Root | null>(null);
+  const [removingKeys, setRemovingKeys] = React.useState<FolderKeys>(new Map());
   const editorId = React.useId();
   const connectedId = React.useId();
-  const removingCards = removing ? rootCards(draft, removing.id) : [];
+  const removingCards = removing
+    ? rootCards(draft, removing.id, removingKeys)
+    : [];
   function finishRemove(cards: "keep" | "remove") {
-    if (removing) setDraft(removeRoot(draft, removing.id, cards));
+    if (removing) setDraft(removeRoot(draft, removing.id, cards, removingKeys));
     setRemoving(null);
   }
   async function run(fn: () => Promise<void>) {
@@ -82,17 +90,30 @@ export default function Settings({
   }
   async function addRoot() {
     const folder = await window.launcher.pick("folder");
-    if (
-      folder &&
-      !draft.roots.some((r) => r.path.toLowerCase() === folder.toLowerCase())
-    )
-      setDraft({
-        ...draft,
-        roots: [
-          ...draft.roots,
-          { id: crypto.randomUUID(), path: folder, depth: 4 },
-        ],
-      });
+    if (!folder) return;
+    // One folder key for every path to a folder, so a second name is refused.
+    const keys = new Map(
+      await window.launcher.folderKeys([
+        folder,
+        ...draft.roots.map((r) => r.path),
+      ]),
+    );
+    const existing = draft.roots.find(
+      (r) => keys.get(r.path) === keys.get(folder),
+    );
+    if (existing) {
+      setError(
+        `${folder} is already a directory to scan, as ${existing.path}.`,
+      );
+      return;
+    }
+    setDraft({
+      ...draft,
+      roots: [
+        ...draft.roots,
+        { id: crypto.randomUUID(), path: folder, depth: 4 },
+      ],
+    });
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -173,16 +194,23 @@ export default function Settings({
             <button
               type="button"
               onClick={() =>
-                rootCards(draft, root.id).length
-                  ? setRemoving(root)
-                  : setDraft(removeRoot(draft, root.id, "keep"))
+                run(async () => {
+                  // Folder keys count a card that reaches this folder by another path.
+                  const keys = new Map(
+                    await window.launcher.folderKeys(rootCardPaths(draft)),
+                  );
+                  if (rootCards(draft, root.id, keys).length) {
+                    setRemovingKeys(keys);
+                    setRemoving(root);
+                  } else setDraft(removeRoot(draft, root.id, "keep"));
+                })
               }
             >
               Remove
             </button>
           </div>
         ))}
-        <button type="button" onClick={addRoot}>
+        <button type="button" onClick={() => run(addRoot)}>
           Add directory
         </button>
         <Section

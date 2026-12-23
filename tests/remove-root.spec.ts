@@ -204,3 +204,85 @@ test("removing a scan directory with cards asks to keep, remove or cancel, and e
     await fs.rm(temp, { recursive: true, force: true });
   }
 });
+
+test("a card or a new directory that reaches a scan directory by another path counts as the same folder", async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "fit-remove-link-"));
+  const real = path.join(temp, "Real");
+  const alias = path.join(temp, "Alias");
+  await fs.mkdir(path.join(real, "projects", "invoices"), { recursive: true });
+  await fs.mkdir(path.join(temp, "Outside"));
+  // A junction on Windows, a symbolic link elsewhere.
+  await fs.symlink(real, alias, "junction");
+  const data = path.join(temp, "data");
+  await fs.mkdir(data);
+  const file = path.join(data, "workspace.json");
+  const workspace = JSON.stringify({
+    schemaVersion: 1,
+    setupComplete: true,
+    roots: [{ id: "p", path: path.join(alias, "projects"), depth: 2 }],
+    launches: [
+      {
+        id: "inv",
+        label: "Invoices",
+        absolutePath: path.join(real, "projects", "invoices"),
+      },
+      { id: "out", label: "Outside", absolutePath: path.join(temp, "Outside") },
+    ],
+  });
+  await fs.writeFile(file, workspace);
+  const launch = () => electron.launch({ args: [".", "--data-dir", data] });
+  const settings = async (page: Page) => {
+    await page.getByRole("button", { name: "Settings", exact: false }).click();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  };
+  const question = (page: Page) => page.locator("dialog dialog");
+  const cards = (page: Page) => page.locator(".repo-card strong");
+
+  let app = await launch();
+  try {
+    let page = await app.firstWindow();
+    await expect(cards(page)).toHaveText(["Invoices", "Outside"]);
+
+    // The same folder under its other name is refused, and the person is told.
+    await app.evaluate(
+      ({ dialog }, value) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [value],
+        });
+      },
+      path.join(real, "projects"),
+    );
+    await settings(page);
+    await page.getByRole("button", { name: "Add directory" }).click();
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("is already a directory to scan, as");
+    await expect(alert).toContainText(path.join(alias, "projects"));
+    await expect(page.locator(".root-row")).toHaveCount(1);
+
+    // The card under the real path is the directory's card, and goes with it.
+    await page
+      .locator(".root-row")
+      .getByRole("button", { name: "Remove", exact: true })
+      .click();
+    await expect(question(page)).toContainText("has 1 card on Launch.");
+    await question(page)
+      .getByRole("button", { name: "Remove cards too", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.locator("dialog")).toHaveCount(0);
+    await expect(cards(page)).toHaveText(["Outside"]);
+    const saved = JSON.parse(await fs.readFile(file, "utf8"));
+    expect(saved.roots).toEqual([]);
+    expect(saved.launches.map((l: { id: string }) => l.id)).toEqual(["out"]);
+    await app.close();
+
+    // Restarted, the removal holds.
+    app = await launch();
+    page = await app.firstWindow();
+    await expect(cards(page)).toHaveText(["Outside"]);
+  } finally {
+    await app.close();
+    await fs.rm(temp, { recursive: true, force: true });
+  }
+});
