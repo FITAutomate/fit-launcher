@@ -247,7 +247,7 @@ describe.skipIf(!git)("with real Git and a local test repository", () => {
     process.env = saved;
     await fs.rm(temp, { recursive: true, force: true });
   });
-  function guide() {
+  function guide(folder = parent) {
     const store = {
       workspace: newWorkspace(),
       refresh: async () => {},
@@ -258,7 +258,7 @@ describe.skipIf(!git)("with real Git and a local test repository", () => {
     };
     return {
       store,
-      guide: createGuide({ store, chooseFolder: async () => parent }),
+      guide: createGuide({ store, chooseFolder: async () => folder }),
     };
   }
 
@@ -303,6 +303,35 @@ describe.skipIf(!git)("with real Git and a local test repository", () => {
       kind: "folder-exists",
     });
     expect(await g.useExisting()).toMatchObject({ ok: true, added: false });
+    expect(store.workspace.launches).toHaveLength(1);
+  });
+  test("a folder with a card reached by another path keeps one card", async () => {
+    const linked = path.join(temp, "linked");
+    const alias = path.join(temp, "linked-alias");
+    await fs.mkdir(linked);
+    // A junction on Windows, a symbolic link elsewhere.
+    await fs.symlink(linked, alias, "junction");
+    const { store, guide: g } = guide(alias);
+    // The card holds the real folder; the guide is given the link.
+    store.workspace.launches = [
+      {
+        id: "kept",
+        label: "sample-project",
+        group: "",
+        absolutePath: path.join(await fs.realpath(linked), "sample-project"),
+      },
+    ];
+    await g.git();
+    await g.check("https://github.com/fictional-owner/sample-project");
+    expect(await g.place()).toEqual({
+      ok: true,
+      target: path.join(alias, "sample-project"),
+    });
+    expect(await g.download()).toMatchObject({
+      ok: true,
+      added: false,
+      cardId: "kept",
+    });
     expect(store.workspace.launches).toHaveLength(1);
   });
   test("a folder that is taken is never written into", async () => {

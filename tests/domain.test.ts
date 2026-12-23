@@ -2,13 +2,7 @@ import { test, expect } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import {
-  discover,
-  folderKey,
-  gitRemote,
-  githubUrl,
-  launchedFolders,
-} from "../src/main/discovery";
+import { discover, gitRemote, githubUrl } from "../src/main/discovery";
 import { dataLocation, resolveLaunch } from "../src/main/paths";
 import { reconcile, portModel, governed } from "../src/main/ports";
 import {
@@ -190,16 +184,6 @@ test("a folder with a card stays off Discovered whichever path the card or the s
         path.join(alias, "projects", "invoices"),
       ),
     ).toEqual(ledger);
-    // The lookup the guide makes before it saves a second card.
-    const w = newWorkspace();
-    w.launches = [
-      { id: "kept", label: "invoices", group: "", absolutePath: invoices },
-    ];
-    expect(
-      (await launchedFolders(w)).get(
-        await folderKey(path.join(alias, "projects", "invoices")),
-      ),
-    ).toBe("kept");
   }));
 test("empty or missing roots return no discoveries", async () => {
   const w = newWorkspace();
