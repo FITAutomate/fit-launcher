@@ -295,7 +295,9 @@ nav button.active {
   font-size: 12px;
   color: light-dark(#52627a, #8798b4);
 }
-.board-tools button {
+.board-tools button,
+.board-tools select {
+  width: auto;
   padding: 5px 10px;
   font-size: 12px;
 }
@@ -327,16 +329,27 @@ nav button.active {
 .drag-handle:active {
   cursor: grabbing;
 }
+/* Group colours come from src/renderer/group-palette.ts as variables. */
+.repo-card,
+.launch-group-header {
+  --group-fill: light-dark(var(--group-fill-light), var(--group-fill-dark));
+  --group-ink: light-dark(var(--group-ink-light), var(--group-ink-dark));
+  --group-surface: light-dark(#ffffff, #243248);
+}
 .repo-symbol {
   display: grid;
   place-items: center;
-  width: 32px;
+  flex-shrink: 0;
+  width: 34px;
   height: 34px;
-  border: 1px solid light-dark(#a5b4da, #56679f);
+  border: 1px solid
+    color-mix(in srgb, var(--group-ink) 45%, var(--group-surface));
   border-radius: 8px;
-  color: light-dark(#3c5397, #a9b9f9);
-  font-size: 23px;
-  background: light-dark(#e0e7fc, #303c62);
+  color: var(--group-ink);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  background: color-mix(in srgb, var(--group-fill) 12%, var(--group-surface));
 }
 .drag-handle strong {
   display: block;
@@ -382,9 +395,104 @@ nav button.active {
   font-size: 11px;
   background: light-dark(#e3ebf8, #293951);
 }
-.actions button:last-child {
-  color: light-dark(#304c98, #bac8ff);
-  border-color: light-dark(#a2b4e2, #536499);
+.repo-card .actions button {
+  border-color: color-mix(in srgb, var(--group-fill) 35%, var(--group-surface));
+}
+.repo-card .actions button:nth-child(1) {
+  color: #ffffff;
+  background: var(--group-fill);
+  border-color: var(--group-fill);
+}
+.repo-card .actions button:hover {
+  border-color: var(--group-ink);
+}
+.repo-card .actions button:nth-child(2) {
+  background: color-mix(in srgb, var(--group-fill) 26%, var(--group-surface));
+}
+.repo-card .actions button:nth-child(3) {
+  background: color-mix(in srgb, var(--group-fill) 20%, var(--group-surface));
+}
+.repo-card .actions button:nth-child(4) {
+  background: color-mix(in srgb, var(--group-fill) 14%, var(--group-surface));
+}
+.repo-card .actions button:nth-child(5) {
+  background: color-mix(in srgb, var(--group-fill) 9%, var(--group-surface));
+}
+.launch-group-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--group-fill) 40%, transparent);
+  border-left: 6px solid var(--group-fill);
+  border-radius: 10px;
+  background: color-mix(
+    in srgb,
+    var(--group-fill) 12%,
+    light-dark(#f1f4fa, #0d1523)
+  );
+}
+.group-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--group-fill);
+  flex-shrink: 0;
+}
+.group-fold {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-right: auto;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+}
+.group-fold strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fold-mark {
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid currentColor;
+  transition: transform 0.15s;
+}
+.group-fold[aria-expanded="false"] .fold-mark {
+  transform: rotate(-90deg);
+}
+.group-count {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: #ffffff;
+  background: var(--group-fill);
+}
+.group-rename {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+.group-name-input {
+  flex: 1;
+  max-width: 360px;
+  padding: 5px 8px;
+  font-size: 14px;
+}
+.launch-new-group {
+  display: grid;
+  place-items: center;
+  height: 80px;
+  border: 2px dashed light-dark(#8a9bb8, #5a6c8c);
+  border-radius: 12px;
+  color: light-dark(#3d4d68, #c0cde3);
+  background: light-dark(#f8faffcc, #121d2ccc);
+  font-size: 14px;
 }
 .card-foot {
   border-top: 1px solid light-dark(#c6d2e4, #35435b);
@@ -439,6 +547,9 @@ nav button.active {
 }
 .accessible-list .actions {
   margin-top: 8px;
+}
+.accessible-list span {
+  color: light-dark(#52627a, #9bacc8);
 }
 .empty {
   display: grid;

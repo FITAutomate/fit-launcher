@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 
 async function rendered(page: Page) {
-  return page.locator(".react-flow__node").evaluateAll((elements) =>
+  return page.locator(".react-flow__node-repo").evaluateAll((elements) =>
     elements.map((element) => {
       const node = element as HTMLElement;
       const transform = new DOMMatrixReadOnly(getComputedStyle(node).transform);
@@ -91,6 +91,8 @@ for (const change of ["add", "remove-other", "remove-dragged"] as const) {
       await page
         .getByRole("button", { name: "Auto arrange", exact: true })
         .click();
+      // Sorted by name, a drag inside the group goes back to its place.
+      await page.getByLabel("Sort cards").selectOption("custom");
       await page.evaluate(() => window.launcher.state());
       // Gate just this fixture's next workspace write in the real main process.
       // This lets a normal UI save resolve while the mouse is held down.
@@ -276,6 +278,7 @@ test("80 cards fill the width, scroll, reorder and retain their order across tab
       BrowserWindow.getAllWindows()[0].setContentSize(1800, 1000),
     );
     await expect(page.locator(".repo-card")).toHaveCount(80);
+    await page.getByLabel("Sort cards").selectOption("custom");
     await page
       .getByRole("button", { name: "Auto arrange", exact: true })
       .click();
@@ -372,6 +375,7 @@ test("80 cards fill the width, scroll, reorder and retain their order across tab
     page.on("dialog", (dialog) => dialog.accept());
     await expect.poll(() => renderedOrder(page)).toEqual(reordered);
     await assertPacked(page, 80);
+    await expect(page.getByLabel("Sort cards")).toHaveValue("custom");
     // Removing one card closes its slot without resetting the remaining order.
     await page
       .locator('[data-id="sample-1"]')
@@ -430,6 +434,7 @@ test("importing a profile replaces the mounted grid order even when IDs are reus
           a: { x: 680, y: 0 },
         },
         viewport: { x: 20, y: 20, zoom: 1 },
+        sort: "custom",
       },
     }),
   );
@@ -455,6 +460,7 @@ test("importing a profile replaces the mounted grid order even when IDs are reus
       .getByRole("button", { name: "Confirm replacement", exact: true })
       .click();
     await expect.poll(() => renderedOrder(page)).toEqual(["c", "b", "a"]);
+    await expect(page.getByLabel("Sort cards")).toHaveValue("custom");
     await page.getByRole("button", { name: "Discovered", exact: true }).click();
     await page.getByRole("button", { name: "Launch", exact: true }).click();
     await expect.poll(() => renderedOrder(page)).toEqual(["c", "b", "a"]);

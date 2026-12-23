@@ -1,29 +1,19 @@
-import type { Layout } from "../shared/schema";
+import type { Launch, Layout } from "../shared/schema";
+import { groupKey, groupName } from "../shared/launch-groups";
 
 export const CARD_WIDTH = 320;
 export const GAP = 20;
 export const PADDING = 20;
 export const MIN_ZOOM = 0.01;
 export const HOME_VIEW = { x: PADDING, y: PADDING, zoom: 1 };
+// A multiple of GAP, so every card and header stays on the 20px grid.
+export const HEADER_STEP = 60;
 
-export function initialOrder(ids: string[], positions: Layout["positions"]) {
-  return [...ids].sort((a, b) => {
-    const p = positions[a],
-      q = positions[b];
-    if (!p) return q ? 1 : 0;
-    if (!q) return -1;
-    return p.y - q.y || p.x - q.x;
-  });
-}
-
-export function reconcileOrder(order: string[], ids: string[]) {
-  const valid = new Set(ids),
-    existing = new Set(order);
-  return [
-    ...order.filter((id) => valid.has(id)),
-    ...ids.filter((id) => !existing.has(id)),
-  ];
-}
+/** One group on the board: its key and its cards in order. */
+export type Section = { key: string; ids: string[] };
+/** The person's own order: groups in order, each with its cards in order. */
+export type MyOrder = Section[];
+type Card = Pick<Launch, "id" | "group">;
 
 export function gridGeometry(width: number, height: number) {
   return {
@@ -48,20 +38,206 @@ export function pack(order: string[], grid: Grid): Layout["positions"] {
   );
 }
 
-export function insertAtPosition(
-  order: string[],
-  id: string,
+/**
+ * Reads My order from saved coordinates: cards by row, then column; cards
+ * without a position last. A group comes in where its first card comes. This
+ * is also how an order saved before Launch had groups becomes My order.
+ */
+export function orderFromPositions(
+  launches: Card[],
+  positions: Layout["positions"],
+): MyOrder {
+  const ids = launches
+    .map((entry) => entry.id)
+    .sort((a, b) => {
+      const p = positions[a],
+        q = positions[b];
+      if (!p) return q ? 1 : 0;
+      if (!q) return -1;
+      return p.y - q.y || p.x - q.x;
+    });
+  const keys = new Map(launches.map((entry) => [entry.id, groupKey(entry)]));
+  return reconcile(
+    [],
+    ids.map((id) => ({ id, group: keys.get(id)! })),
+  );
+}
+
+/**
+ * Brings My order up to date with the cards: removed cards leave, a card
+ * whose group changed goes to the end of its new group, a new card goes to
+ * the end of its group, a new group goes last and an empty group goes.
+ */
+export function reconcile(order: MyOrder, launches: Card[]): MyOrder {
+  const keys = new Map(launches.map((entry) => [entry.id, groupKey(entry)]));
+  const next = order.map((section) => ({
+    key: section.key,
+    ids: section.ids.filter((id) => keys.get(id) === section.key),
+  }));
+  const placed = new Set(next.flatMap((section) => section.ids));
+  for (const entry of launches) {
+    if (placed.has(entry.id)) continue;
+    const key = keys.get(entry.id)!;
+    let section = next.find((item) => item.key === key);
+    if (!section) next.push((section = { key, ids: [] }));
+    section.ids.push(entry.id);
+  }
+  return next.filter((section) => section.ids.length);
+}
+
+const compare = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { sensitivity: "base" });
+
+/**
+ * Name order: groups by name, with the group without a name last, and the
+ * cards of a group by the title they show. Case does not matter.
+ */
+export function byName(
+  order: MyOrder,
+  titles: Record<string, string>,
+): MyOrder {
+  return [...order]
+    .sort(
+      (a, b) =>
+        Number(!a.key) - Number(!b.key) ||
+        compare(groupName(a.key), groupName(b.key)) ||
+        compare(a.key, b.key),
+    )
+    .map((section) => ({
+      key: section.key,
+      ids: [...section.ids].sort(
+        (a, b) => compare(titles[a] ?? "", titles[b] ?? "") || (a < b ? -1 : 1),
+      ),
+    }));
+}
+
+/** A group's place on the board: from its header down to the next header. */
+export type Band = {
+  key: string;
+  y: number;
+  cards: number;
+  count: number;
+  folded: boolean;
+};
+export type View = {
+  positions: Layout["positions"];
+  bands: Band[];
+  headers: boolean;
+  end: number;
+};
+
+/**
+ * Lays the groups out one under another: a header row per group, then its
+ * cards packed under it. Without headers (one group) the cards pack exactly
+ * as a plain grid. A folded group takes its header row only. While a search
+ * is on (`match`), a group with no match is left out and folds are ignored.
+ */
+export function rows(
+  sections: MyOrder,
+  grid: Grid,
+  show: {
+    folded: string[];
+    headers: boolean;
+    match?: (id: string) => boolean;
+  },
+): View {
+  const folded = show.match ? [] : show.folded;
+  const positions: Layout["positions"] = {},
+    bands: Band[] = [];
+  let y = 0;
+  for (const section of sections) {
+    const ids = show.match ? section.ids.filter(show.match) : section.ids;
+    if (!ids.length) continue;
+    const band: Band = {
+      key: section.key,
+      y,
+      cards: y,
+      count: section.ids.length,
+      folded: show.headers && folded.includes(section.key),
+    };
+    bands.push(band);
+    if (show.headers) y = band.cards = y + HEADER_STEP;
+    if (band.folded) continue;
+    for (const [id, p] of Object.entries(pack(ids, grid)))
+      positions[id] = { x: p.x, y: y + p.y };
+    y += Math.ceil(ids.length / grid.columns) * grid.rowStep;
+  }
+  return { positions, bands, headers: show.headers, end: y };
+}
+
+/**
+ * The positions that layout.json keeps: My order, groups open, whatever the
+ * board shows. orderFromPositions reads them back to the same My order.
+ */
+export function positionsFor(order: MyOrder, grid: Grid) {
+  return rows(order, grid, { folded: [], headers: order.length > 1 }).positions;
+}
+
+export type Target = { key: string; index: number } | { newGroup: true };
+
+/**
+ * Where a card dragged to `position` (its top left) lands on `view`: a group
+ * and a place in it, or the new-group zone under the last group. A card over
+ * a header lands in that header's group; over a folded group, at its end.
+ */
+export function dropTarget(
+  view: View,
   position: { x: number; y: number },
   grid: Grid,
-) {
-  if (!order.includes(id)) return order;
+): Target {
+  const probe = position.y + HEADER_STEP / 2;
+  if (probe >= view.end || !view.bands.length) return { newGroup: true };
+  const band =
+    [...view.bands].reverse().find((item) => probe >= item.y) ?? view.bands[0];
+  if (band.folded) return { key: band.key, index: band.count };
   const column = Math.max(
     0,
     Math.min(grid.columns - 1, Math.round(position.x / (CARD_WIDTH + GAP))),
   );
-  const row = Math.max(0, Math.round(position.y / grid.rowStep));
-  const index = Math.min(order.length - 1, row * grid.columns + column);
-  const next = order.filter((item) => item !== id);
-  next.splice(index, 0, id);
-  return next;
+  const row = Math.max(0, Math.round((position.y - band.cards) / grid.rowStep));
+  return { key: band.key, index: row * grid.columns + column };
+}
+
+/**
+ * Moves a card in My order. In My order it goes where it was dropped. Sorted
+ * by name, a card dropped in its own group goes back to its place, and one
+ * dropped in another group goes to the end of that group in My order; the
+ * board shows it at its place by name.
+ */
+export function moveCard(
+  order: MyOrder,
+  id: string,
+  key: string,
+  index: number,
+  sort: Layout["sort"],
+): MyOrder {
+  const from = order.find((section) => section.ids.includes(id));
+  if (!from || (sort === "name" && from.key === key)) return order;
+  const next = order.map((section) => ({
+    key: section.key,
+    ids: section.ids.filter((item) => item !== id),
+  }));
+  let section = next.find((item) => item.key === key);
+  if (!section) next.push((section = { key, ids: [] }));
+  section.ids.splice(sort === "custom" ? index : section.ids.length, 0, id);
+  return next.filter((item) => item.ids.length);
+}
+
+/**
+ * Renames a group in My order. A new name keeps the group's place; the name
+ * of another group joins the two, with the renamed cards at its end.
+ */
+export function renameGroup(order: MyOrder, from: string, to: string) {
+  const moved = order.find((section) => section.key === from)?.ids ?? [];
+  if (!order.some((section) => section.key === to))
+    return order.map((section) =>
+      section.key === from ? { key: to, ids: section.ids } : section,
+    );
+  return order
+    .filter((section) => section.key !== from)
+    .map((section) =>
+      section.key === to
+        ? { key: to, ids: [...section.ids, ...moved] }
+        : section,
+    );
 }
