@@ -148,14 +148,8 @@ else {
       const backgroundColor = () =>
         nativeTheme.shouldUseDarkColors ? "#0d1320" : "#f4f6fb";
       win = new BrowserWindow({
-        // Content sizes, so the smallest window holds what MIN_WINDOW counts
-        // whatever the frame. Electron keeps every later resize, also a
-        // restored one, at or above the minimum.
-        useContentSize: true,
         width: 1350,
         height: 930,
-        minWidth: MIN_WINDOW.width,
-        minHeight: MIN_WINDOW.height,
         title: "FIT Launcher",
         backgroundColor: backgroundColor(),
         webPreferences: {
@@ -165,6 +159,16 @@ else {
           sandbox: true,
         },
       });
+      // MIN_WINDOW is a content size. Electron's content minimum leaves out
+      // the menu bar on Windows, so the minimum is set on the outer size:
+      // MIN_WINDOW plus what the frame and the menu bar take. Electron keeps
+      // every later resize, also a restored one, at or above it.
+      const [outerWidth, outerHeight] = win.getSize();
+      const [contentWidth, contentHeight] = win.getContentSize();
+      win.setMinimumSize(
+        MIN_WINDOW.width + outerWidth - contentWidth,
+        MIN_WINDOW.height + outerHeight - contentHeight,
+      );
       nativeTheme.on("updated", () => {
         if (!win.isDestroyed()) win.setBackgroundColor(backgroundColor());
       });

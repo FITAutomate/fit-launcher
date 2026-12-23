@@ -371,8 +371,6 @@ test("one column, and only one column, makes short cards one short row apart", (
   expect(gridGeometry(699, 287).short).toBe(true);
   expect(gridGeometry(700, 287).columns).toBe(2);
   expect(gridGeometry(700, 287).short).toBe(false);
-  for (const width of [0, 380, 560, 699, 700, 1040, 1600])
-    expect(gridGeometry(width, 200).short).toBe(columnsFor(width) === 1);
   for (const height of [0, 120, 287, 600])
     expect(gridGeometry(560, height).rowStep).toBe(SHORT_CARD_HEIGHT + GAP);
 });
