@@ -316,10 +316,30 @@ test("an order saved before groups shows sorted by name, and as it was under My 
       viewport: { x: 20, y: 20, zoom: 1 },
     },
   });
-  const { app, page } = await open(dir);
+  let { app, page } = await open(dir);
   try {
     await expect(page.getByLabel("Sort cards")).toHaveValue("name");
     // Name order: Alpha (Alpha two, Example project), Beta, Gamma.
+    await expect
+      .poll(() => shownOrder(page))
+      .toEqual(["b", "a", "c", "d", "e"]);
+    // The board has written layout.json under Name; the earlier order must
+    // survive that write and a restart.
+    await expect
+      .poll(async () => {
+        const saved = await savedLayout(dir);
+        return [saved.sort, Object.keys(saved.groupColors ?? {}).length];
+      })
+      .toEqual(["name", 3]);
+    expect(Object.keys((await savedLayout(dir)).positions).sort()).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+    ]);
+    ({ app, page } = await restart(app, dir));
+    await expect(page.getByLabel("Sort cards")).toHaveValue("name");
     await expect
       .poll(() => shownOrder(page))
       .toEqual(["b", "a", "c", "d", "e"]);
