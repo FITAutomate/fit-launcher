@@ -8,6 +8,7 @@ const bridge: Bridge = {
   layout: (...a) => request("layout", ...a),
   registry: (...a) => request("registry", ...a),
   pick: (...a) => request("pick", ...a),
+  folderKeys: (...a) => request("folderKeys", ...a),
   scan: () => request("scan"),
   cancelScan: () => request("cancelScan"),
   launch: (...a) => request("launch", ...a),
