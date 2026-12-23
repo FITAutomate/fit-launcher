@@ -3,7 +3,12 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Store } from "./store";
-import { gitRemote, launchedFolders, pastedProjectLink } from "./discovery";
+import {
+  folderKey,
+  gitRemote,
+  launchedFolders,
+  pastedProjectLink,
+} from "./discovery";
 import {
   findGit,
   runGit,
@@ -83,8 +88,8 @@ export function createGuide({
     await store.refresh();
     const workspace = store.workspace;
     const name = projectName(url);
-    const known = launchedFolders(workspace).get(
-      path.resolve(target).toLowerCase(),
+    const known = (await launchedFolders(workspace)).get(
+      await folderKey(target),
     );
     if (known)
       return {

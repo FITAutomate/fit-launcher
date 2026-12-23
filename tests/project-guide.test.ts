@@ -172,13 +172,15 @@ describe("cards", () => {
       absolutePath: outside,
     });
   });
-  test("a folder already on Launch is matched without case", () => {
+  test("a folder already on Launch is matched without case", async () => {
     const folder = path.join(os.tmpdir(), "Projects", "Sample");
     const workspace: Workspace = {
       ...newWorkspace(),
       launches: [{ id: "a", label: "Sample", group: "", absolutePath: folder }],
     };
-    expect(launchedFolders(workspace).get(folder.toLowerCase())).toBe("a");
+    expect((await launchedFolders(workspace)).get(folder.toLowerCase())).toBe(
+      "a",
+    );
   });
 });
 

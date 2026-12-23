@@ -2,7 +2,13 @@ import { test, expect } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { discover, gitRemote, githubUrl } from "../src/main/discovery";
+import {
+  discover,
+  folderKey,
+  gitRemote,
+  githubUrl,
+  launchedFolders,
+} from "../src/main/discovery";
 import { dataLocation, resolveLaunch } from "../src/main/paths";
 import { reconcile, portModel, governed } from "../src/main/ports";
 import {
@@ -138,6 +144,62 @@ test("bounded recursive discovery handles worktrees, overlap and a junction loop
     const abort = new AbortController();
     abort.abort();
     await expect(discover(w, abort.signal)).rejects.toThrow("canceled");
+  }));
+test("a folder with a card stays off Discovered whichever path the card or the scan uses", () =>
+  temporary(async (dir) => {
+    // The real path, so 8.3 short names or a linked temp folder do not differ.
+    const base = await fs.realpath(dir);
+    const real = path.join(base, "work"),
+      alias = path.join(base, "alias");
+    for (const name of ["invoices", "ledger"])
+      await fs.mkdir(path.join(real, "projects", name, ".git"), {
+        recursive: true,
+      });
+    // A junction on Windows, a symbolic link elsewhere.
+    await fs.symlink(real, alias, "junction");
+    const scan = async (root: string, ...cards: string[]) => {
+      const w = newWorkspace();
+      w.roots = [{ id: "r", path: path.join(root, "projects"), depth: 2 }];
+      w.launches = cards.map((absolutePath, i) => ({
+        id: "card" + i,
+        label: "invoices",
+        group: "",
+        absolutePath,
+      }));
+      return (await discover(w, new AbortController().signal)).map(
+        (x) => x.path,
+      );
+    };
+    const invoices = path.join(real, "projects", "invoices");
+    // The scan reaches the folder through the link, the card holds the real path.
+    expect(await scan(alias, invoices)).toEqual([
+      path.join(alias, "projects", "ledger"),
+    ]);
+    // The scan holds the real path, the card reaches the folder through the link.
+    const ledger = [path.join(real, "projects", "ledger")];
+    expect(await scan(real, path.join(alias, "projects", "invoices"))).toEqual(
+      ledger,
+    );
+    // Upper and lower case still match.
+    expect(await scan(real, invoices.toUpperCase())).toEqual(ledger);
+    // A card whose folder is missing is no error.
+    expect(
+      await scan(
+        real,
+        path.join(base, "gone"),
+        path.join(alias, "projects", "invoices"),
+      ),
+    ).toEqual(ledger);
+    // The lookup the guide makes before it saves a second card.
+    const w = newWorkspace();
+    w.launches = [
+      { id: "kept", label: "invoices", group: "", absolutePath: invoices },
+    ];
+    expect(
+      (await launchedFolders(w)).get(
+        await folderKey(path.join(alias, "projects", "invoices")),
+      ),
+    ).toBe("kept");
   }));
 test("empty or missing roots return no discoveries", async () => {
   const w = newWorkspace();
