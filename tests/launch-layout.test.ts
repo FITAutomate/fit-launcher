@@ -2,9 +2,12 @@ import { test, expect } from "vitest";
 import {
   HEADER_STEP,
   byName,
+  cardsByTitle,
   dropTarget,
   gridGeometry,
+  groupIndexAt,
   moveCard,
+  moveGroup,
   orderFromPositions,
   pack,
   positionsFor,
@@ -63,20 +66,31 @@ test("reconcile drops removed cards and puts moved and new cards at the end of t
   ]);
 });
 
-test("name order sorts groups by name, the group without a name last, and cards by title without case", () => {
-  const order: MyOrder = [
-    { key: "", ids: ["n"] },
-    { key: "beta", ids: ["b2", "b1"] },
-    { key: "Alpha", ids: ["a2", "a1", "a3"] },
-  ];
-  const titles = {
-    n: "Loose",
-    b1: "apple",
-    b2: "Banana",
-    a1: "zebra",
-    a2: "Apple",
-    a3: "apple",
-  };
+const mixed: MyOrder = [
+  { key: "", ids: ["n"] },
+  { key: "beta", ids: ["b2", "b1"] },
+  { key: "Alpha", ids: ["a2", "a1", "a3"] },
+];
+const titles = {
+  n: "Loose",
+  b1: "apple",
+  b2: "Banana",
+  a1: "zebra",
+  a2: "Apple",
+  a3: "apple",
+};
+
+test("A to Z sorts the cards inside each group by title without case and keeps the order of the groups", () => {
+  expect(ids(cardsByTitle(mixed, titles))).toEqual([
+    ["", "n"],
+    ["beta", "b1", "b2"],
+    ["Alpha", "a2", "a3", "a1"],
+  ]);
+  expect(mixed[2].ids).toEqual(["a2", "a1", "a3"]);
+});
+
+test("Reset's name order sorts groups by name, the group without a name last, and cards by title without case", () => {
+  const order = mixed;
   expect(ids(byName(order, titles))).toEqual([
     ["Alpha", "a2", "a3", "a1"],
     ["beta", "b1", "b2"],
@@ -161,7 +175,7 @@ test("stored positions read back to the same My order, folded groups included", 
   ).toEqual(single);
 });
 
-test("a drop lands among cards, on a header, at the end of a folded group or in the new-group zone", () => {
+test("a drop lands among cards, on a header, at the end of a folded group, and below the last group at its end", () => {
   const order: MyOrder = [
     { key: "Alpha", ids: ["a", "b", "c", "d"] },
     { key: "Beta", ids: ["e"] },
@@ -189,12 +203,13 @@ test("a drop lands among cards, on a header, at the end of a folded group or in 
     key: "Gamma",
     index: 1,
   });
-  expect(dropTarget(view, { x: 0, y: view.end }, grid)).toEqual({
-    newGroup: true,
+  expect(dropTarget(view, { x: 0, y: view.end + 400 }, grid)).toEqual({
+    key: "Gamma",
+    index: 9,
   });
 });
 
-test("moving a card: My order puts it where it is dropped, name order only changes its group", () => {
+test("moving a card: by hand puts it where it is dropped, A to Z only changes its group, a new group starts first", () => {
   const order: MyOrder = [
     { key: "Alpha", ids: ["a", "b", "c"] },
     { key: "Beta", ids: ["d", "e"] },
@@ -228,8 +243,12 @@ test("moving a card: My order puts it where it is dropped, name order only chang
       ),
     ),
   ).toEqual([
-    ["Alpha", "a", "b", "c", "e"],
     ["New group", "d"],
+    ["Alpha", "a", "b", "c", "e"],
+  ]);
+  expect(ids(moveCard(order, "a", "New group", 0, "name"))[0]).toEqual([
+    "New group",
+    "a",
   ]);
   expect(order).toEqual([
     { key: "Alpha", ids: ["a", "b", "c"] },
@@ -252,6 +271,64 @@ test("a rename keeps the group's place; the name of another group joins the two"
     ["Beta", "c"],
     ["Gamma", "d", "a", "b"],
   ]);
+});
+
+test("a group moves with its cards to the place it is given, clamped to the ends", () => {
+  const order: MyOrder = [
+    { key: "Alpha", ids: ["a", "b"] },
+    { key: "Beta", ids: ["c"] },
+    { key: "Gamma", ids: ["d", "e"] },
+  ];
+  const keys = (next: MyOrder) => next.map((s) => s.key);
+  expect(keys(moveGroup(order, "Beta", 0))).toEqual(["Beta", "Alpha", "Gamma"]);
+  expect(keys(moveGroup(order, "Beta", 2))).toEqual(["Alpha", "Gamma", "Beta"]);
+  expect(ids(moveGroup(order, "Gamma", 0))).toEqual([
+    ["Gamma", "d", "e"],
+    ["Alpha", "a", "b"],
+    ["Beta", "c"],
+  ]);
+  expect(keys(moveGroup(order, "Alpha", 2))).toEqual([
+    "Beta",
+    "Gamma",
+    "Alpha",
+  ]);
+  expect(keys(moveGroup(order, "Alpha", -1))).toEqual([
+    "Alpha",
+    "Beta",
+    "Gamma",
+  ]);
+  expect(keys(moveGroup(order, "Beta", 9))).toEqual(["Alpha", "Gamma", "Beta"]);
+  expect(moveGroup(order, "Delta", 0)).toBe(order);
+  expect(keys(order)).toEqual(["Alpha", "Beta", "Gamma"]);
+  // The moved order is what layout.json keeps, folded or not.
+  const launches = order.flatMap((s) => s.ids.map((id) => card(id, s.key)));
+  const moved = moveGroup(order, "Gamma", 0);
+  expect(orderFromPositions(launches, positionsFor(moved, grid))).toEqual(
+    moved,
+  );
+});
+
+test("a dragged header takes the place of the folded header row nearest to it", () => {
+  expect(groupIndexAt(0, 4)).toBe(0);
+  expect(groupIndexAt(HEADER_STEP / 2 - 1, 4)).toBe(0);
+  expect(groupIndexAt(HEADER_STEP / 2, 4)).toBe(1);
+  expect(groupIndexAt(2 * HEADER_STEP + 10, 4)).toBe(2);
+  expect(groupIndexAt(-500, 4)).toBe(0);
+  expect(groupIndexAt(99 * HEADER_STEP, 4)).toBe(3);
+});
+
+test("a folded layout can start at any top, with every header one row apart", () => {
+  const order: MyOrder = [
+    { key: "Alpha", ids: ["a", "b"] },
+    { key: "Beta", ids: ["c"] },
+  ];
+  const view = rows(order, grid, {
+    folded: ["Alpha", "Beta"],
+    headers: true,
+    top: -120,
+  });
+  expect(view.bands.map((b) => b.y)).toEqual([-120, -120 + HEADER_STEP]);
+  expect(view.positions).toEqual({});
 });
 
 test("full size columns respect padding and rows clear the tallest card", () => {
