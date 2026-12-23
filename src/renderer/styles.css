@@ -474,6 +474,18 @@ nav button.active {
   color: #ffffff;
   background: var(--group-fill);
 }
+.group-handle {
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  font-size: 16px;
+  line-height: 1;
+  cursor: grab;
+}
+.group-handle:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
 .group-rename {
   padding: 4px 10px;
   font-size: 11px;
@@ -484,14 +496,22 @@ nav button.active {
   padding: 5px 8px;
   font-size: 14px;
 }
+/* Over the board tools while a card is dragged: at the top of the visible
+   board, and over no card. */
 .launch-new-group {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
   display: grid;
   place-items: center;
-  height: 80px;
+  height: 50px;
+  pointer-events: none;
   border: 2px dashed light-dark(#8a9bb8, #5a6c8c);
   border-radius: 12px;
   color: light-dark(#3d4d68, #c0cde3);
-  background: light-dark(#f8faffcc, #121d2ccc);
+  background: light-dark(#f8faff, #121d2c);
   font-size: 14px;
 }
 .card-foot {

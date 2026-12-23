@@ -28,12 +28,16 @@ import { assignColors, groupStyle } from "./group-palette";
 import {
   CARD_WIDTH,
   GAP,
+  HEADER_STEP,
   HOME_VIEW,
   MIN_ZOOM,
   byName,
+  cardsByTitle,
   dropTarget,
   gridGeometry,
+  groupIndexAt,
   moveCard,
+  moveGroup,
   orderFromPositions,
   positionsFor,
   reconcile,
@@ -65,14 +69,16 @@ type HeaderData = {
   folded: boolean;
   color: string | undefined;
   renaming: boolean;
+  locked: boolean;
+  move: (step: -1 | 1) => void;
   toggle: () => void;
   startRename: () => void;
   rename: (typed: string | null) => void;
 };
 type CardNode = Node<CardData, "repo">;
 type HeaderNode = Node<HeaderData, "groupHeader">;
-type ZoneNode = Node<Record<string, never>, "newGroup">;
-type BoardNode = CardNode | HeaderNode | ZoneNode;
+type BoardNode = CardNode | HeaderNode;
+const headerId = (key: string) => "group:" + key;
 function RepoCard({ data }: NodeProps<CardNode>) {
   return (
     <article
@@ -161,6 +167,22 @@ function GroupHeader({ data, height }: NodeProps<HeaderNode>) {
   const cards = `${data.count} ${data.count === 1 ? "card" : "cards"}`;
   return (
     <div className="launch-group-header" style={groupStyle(data.color)}>
+      {!data.renaming && (
+        // Not `nodrag`: React Flow drags the header by this handle.
+        <button
+          className="group-handle nopan"
+          aria-label={`Move group ${name}`}
+          title="Drag to move the group. Up or Down arrow moves it one place."
+          disabled={data.locked}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+            event.preventDefault();
+            data.move(event.key === "ArrowUp" ? -1 : 1);
+          }}
+        >
+          <span aria-hidden="true">⠿</span>
+        </button>
+      )}
       <span className="group-swatch" aria-hidden="true" />
       {data.renaming ? (
         <GroupName value={data.key} ready={!!height} done={data.rename} />
@@ -188,23 +210,13 @@ function GroupHeader({ data, height }: NodeProps<HeaderNode>) {
     </div>
   );
 }
-function NewGroupZone() {
-  return <div className="launch-new-group">Drop here to start a new group</div>;
-}
 const nodeTypes = {
   repo: RepoCard,
   groupHeader: GroupHeader,
-  newGroup: NewGroupZone,
 };
-const NEW_GROUP_ZONE = "new-group";
 
 /** Moves every node to its place in `view`; the dragged node stays put. */
-function place(
-  nodes: BoardNode[],
-  view: View,
-  dragged?: string,
-  zone = view.end,
-): BoardNode[] {
+function place(nodes: BoardNode[], view: View, dragged?: string): BoardNode[] {
   const bands = new Map(view.bands.map((band) => [band.key, band]));
   return nodes.map((node): BoardNode => {
     if (node.id === dragged) return node;
@@ -216,16 +228,12 @@ function place(
         hidden: !position,
       };
     }
-    if (node.type === "groupHeader") {
-      const band = view.headers ? bands.get(node.data.key) : undefined;
-      return {
-        ...node,
-        position: band ? { x: 0, y: band.y } : node.position,
-        hidden: !band,
-      };
-    }
-    // The new-group zone shows only while a card is dragged.
-    return { ...node, position: { x: 0, y: zone }, hidden: !dragged };
+    const band = view.headers ? bands.get(node.data.key) : undefined;
+    return {
+      ...node,
+      position: band ? { x: 0, y: band.y } : node.position,
+      hidden: !band,
+    };
   });
 }
 
@@ -240,15 +248,22 @@ function Board(props: BoardProps) {
     reconcile(orderFromPositions(launches, state.layout.positions), launches),
   );
   const container = React.useRef<HTMLDivElement>(null);
+  const strip = React.useRef<HTMLDivElement>(null);
   const [width, setWidth] = React.useState(0);
-  const [dragging, setDragging] = React.useState(false);
+  const [dragging, setDragging] = React.useState<null | "card" | "group">(null);
   const [renaming, setRenaming] = React.useState<string | null>(null);
-  const drag = React.useRef<{
-    id: string;
-    order: MyOrder;
-    grid: Grid;
-    view: View;
-  } | null>(null);
+  // React Flow scrolls the board while a dragged node is near its edge. It
+  // must stop where scrolling shows nothing more: over the strip, or past the
+  // first or last folded group.
+  const [autoPan, setAutoPan] = React.useState(true);
+  const [announcement, setAnnouncement] = React.useState("");
+  // A card drag keeps the view it started on. A group drag shows every group
+  // folded from `top`, so the dragged header does not move when it starts.
+  const drag = React.useRef<
+    | { kind: "card"; id: string; order: MyOrder; grid: Grid; view: View }
+    | { kind: "group"; id: string; key: string; order: MyOrder; top: number }
+    | null
+  >(null);
   const height =
     Math.max(
       0,
@@ -277,16 +292,23 @@ function Board(props: BoardProps) {
     )
       .toLowerCase()
       .includes(query.toLowerCase());
+  // The sort orders the cards inside each group; groups keep My order.
   const shown = (current: MyOrder) =>
-    layout.current.sort === "name" ? byName(current, titles) : current;
+    layout.current.sort === "name" ? cardsByTitle(current, titles) : current;
   function view(current = order.current, at = grid): View {
     const found = new Set(launches.filter(matches).map((entry) => entry.id));
+    const moving = drag.current?.kind === "group" ? drag.current : null;
     return rows(shown(current), at, {
-      folded: layout.current.foldedGroups,
+      folded: moving
+        ? current.map((section) => section.key)
+        : layout.current.foldedGroups,
       headers: current.length > 1,
       match: query ? (id) => found.has(id) : undefined,
+      top: moving?.top,
     });
   }
+  const bandY = (shownView: View, key: string) =>
+    shownView.bands.find((band) => band.key === key)?.y ?? 0;
 
   React.useEffect(() => {
     const element = container.current;
@@ -315,9 +337,14 @@ function Board(props: BoardProps) {
   // persist effect below writes them.
   React.useEffect(() => {
     order.current = reconcile(order.current, launches);
-    if (drag.current && !launches.some((e) => e.id === drag.current!.id)) {
+    // React Flow ends a drag without a stop when the dragged node goes.
+    const present = new Set([
+      ...launches.map((entry) => entry.id),
+      ...order.current.map((section) => headerId(section.key)),
+    ]);
+    if (drag.current && !present.has(drag.current.id)) {
       drag.current = null;
-      setDragging(false);
+      setDragging(null);
     }
     const pruned = pruneGroupState(layout.current, launches);
     layout.current = {
@@ -365,12 +392,13 @@ function Board(props: BoardProps) {
         },
       })),
       ...order.current.map(({ key, ids }): HeaderNode => ({
-        id: "group:" + key,
+        id: headerId(key),
         type: "groupHeader",
-        draggable: false,
+        dragHandle: ".group-handle",
         selectable: false,
         position: { x: 0, y: 0 },
-        // Not draggable, so React Flow would let clicks through to the pane.
+        // Not draggable during a search, when React Flow would let clicks
+        // through to the pane.
         style: {
           width: columns * (CARD_WIDTH + GAP) - GAP,
           pointerEvents: "all",
@@ -381,6 +409,8 @@ function Board(props: BoardProps) {
           folded: folded.includes(key),
           color: colors[key],
           renaming: renaming === key,
+          locked: !!query,
+          move: (step) => moveBy(key, step),
           toggle: () =>
             persist({
               foldedGroups: layout.current.foldedGroups.includes(key)
@@ -394,15 +424,6 @@ function Board(props: BoardProps) {
           },
         },
       })),
-      {
-        id: NEW_GROUP_ZONE,
-        type: "newGroup",
-        draggable: false,
-        selectable: false,
-        position: { x: 0, y: 0 },
-        style: { width: columns * (CARD_WIDTH + GAP) - GAP },
-        data: {},
-      },
     ];
     setNodes((previous) =>
       place(
@@ -416,7 +437,6 @@ function Board(props: BoardProps) {
         }),
         view(),
         drag.current?.id,
-        drag.current?.view.end,
       ),
     );
   }, [
@@ -496,51 +516,120 @@ function Board(props: BoardProps) {
     persist({ viewport: HOME_VIEW });
     void flow.setViewport(HOME_VIEW);
   }
-  function landing(position: { x: number; y: number }) {
-    const starting = drag.current!;
+  /**
+   * Shows My order after a group moved: the moved header stays where it was
+   * on screen (at `fromY` before the move), and a screen reader hears its
+   * new place.
+   */
+  function settleGroup(key: string, fromY: number) {
+    const shownView = view();
+    const vp = flow.getViewport();
+    const next = {
+      ...vp,
+      y: vp.y + (fromY - bandY(shownView, key)) * vp.zoom,
+    };
+    void flow.setViewport(next);
+    persist({ viewport: next });
+    setNodes((current) => place(current, shownView));
+    const index = order.current.findIndex((section) => section.key === key);
+    setAnnouncement(
+      `${groupName(key)} moved to place ${index + 1} of ${order.current.length}`,
+    );
+  }
+  function moveBy(key: string, step: -1 | 1) {
+    const index = order.current.findIndex((section) => section.key === key);
+    if (query || index < 0) return;
+    const fromY = bandY(view(), key);
+    order.current = moveGroup(order.current, key, index + step);
+    settleGroup(key, fromY);
+  }
+  function moveHeader(node: HeaderNode, finish: boolean) {
+    const starting = drag.current;
+    if (starting?.kind !== "group" || node.id !== starting.id) return;
+    const y = node.position.y - starting.top;
+    const slot = groupIndexAt(y, starting.order.length);
+    // Past the first or last folded group the slot no longer changes.
+    setAutoPan(Math.abs(y - slot * HEADER_STEP) <= HEADER_STEP / 2);
+    const next = moveGroup(
+      reconcile(starting.order, launches),
+      starting.key,
+      slot,
+    );
+    if (!finish) {
+      setNodes((current) => place(current, view(next), node.id));
+      return;
+    }
+    drag.current = null;
+    setDragging(null);
+    order.current = next;
+    settleGroup(starting.key, starting.top + slot * HEADER_STEP);
+  }
+
+  const overStrip = (event: MouseEvent | TouchEvent) => {
+    const box = strip.current?.getBoundingClientRect();
+    const at = "changedTouches" in event ? event.changedTouches[0] : event;
+    return (
+      !!box &&
+      !!at &&
+      at.clientX >= box.left &&
+      at.clientX <= box.right &&
+      at.clientY >= box.top &&
+      at.clientY <= box.bottom
+    );
+  };
+  function landing(
+    starting: { id: string; order: MyOrder; grid: Grid; view: View },
+    position: { x: number; y: number },
+    toStrip: boolean,
+  ) {
     const start = reconcile(starting.order, launches);
-    const target = dropTarget(starting.view, position, starting.grid);
-    const key =
-      "newGroup" in target
-        ? newGroupName(start.map((section) => section.key))
-        : target.key;
+    const target = toStrip
+      ? { key: newGroupName(start.map((section) => section.key)), index: 0 }
+      : dropTarget(starting.view, position, starting.grid);
     return {
-      key,
-      created: "newGroup" in target,
+      key: target.key,
+      created: toStrip,
       from: start.find((section) => section.ids.includes(starting.id))?.key,
       order: moveCard(
         start,
         starting.id,
-        key,
-        "index" in target ? target.index : 0,
+        target.key,
+        target.index,
         layout.current.sort,
       ),
     };
   }
-  async function reorder(node: BoardNode, finish: boolean) {
+  async function reorder(
+    node: BoardNode,
+    finish: boolean,
+    event: MouseEvent | TouchEvent,
+  ) {
     const starting = drag.current;
-    if (!starting || node.id !== starting.id) return;
-    const next = landing(node.position);
+    if (starting?.kind !== "card" || node.id !== starting.id) return;
+    const next = landing(starting, node.position, overStrip(event));
+    setAutoPan(!next.created);
     if (!finish) {
-      // Over the new-group zone the other cards stay where they are.
+      // Over the new-group strip the other cards stay where they are.
       const preview = next.created
         ? starting.view
         : view(next.order, starting.grid);
-      setNodes((current) =>
-        place(current, preview, node.id, starting.view.end),
-      );
+      setNodes((current) => place(current, preview, node.id));
       return;
     }
     drag.current = null;
-    setDragging(false);
+    setDragging(null);
     const before = { order: order.current, layout: layout.current };
     order.current = next.order;
     persist();
     setNodes((current) => place(current, view()));
     if (next.key === next.from) return;
     const saved = await regroup(before, [starting.id], next.key);
-    // The name is typed on the header; one group alone has none.
-    if (saved && next.created && next.order.length > 1) setRenaming(next.key);
+    if (!saved || !next.created) return;
+    // The new group is first; its name is typed on its header, at the top.
+    setRenaming(next.key);
+    const top = { ...flow.getViewport(), y: HOME_VIEW.y };
+    void flow.setViewport(top);
+    persist({ viewport: top });
   }
   const fitOptions = { padding: 0.15, minZoom: MIN_ZOOM, maxZoom: 1 };
   if (!launches.length)
@@ -556,35 +645,62 @@ function Board(props: BoardProps) {
       </Empty>
     );
   const byId = new Map(launches.map((entry) => [entry.id, entry]));
+  const allFolded = order.current.every((section) =>
+    layout.current.foldedGroups.includes(section.key),
+  );
   return (
     <div className="board" data-testid="launch-board" ref={container}>
       <div className="board-tools">
         <span>
           {query
             ? "Clear search to rearrange cards"
-            : sort === "name"
-              ? "Sorted by name · Drag a card header to move it to another group"
-              : "Drag a card header to reorder or move it to another group"}
+            : [
+                sort === "name"
+                  ? "Cards A to Z"
+                  : "Cards by hand · Drag a card to reorder it",
+                // One group has no header, so no handle.
+                ...(order.current.length > 1
+                  ? [
+                      "Drag a card to another group",
+                      "Drag a group by its handle",
+                    ]
+                  : []),
+              ].join(" · ")}
         </span>
         <select
           aria-label="Sort cards"
           value={sort}
-          disabled={dragging}
+          disabled={!!dragging}
           onChange={(event) =>
             persist({ sort: event.target.value as Layout["sort"] })
           }
         >
-          <option value="name">Name</option>
-          <option value="custom">My order</option>
+          <option value="name">A to Z</option>
+          <option value="custom">By hand</option>
         </select>
+        {order.current.length > 1 && (
+          <button
+            disabled={!!query || !!dragging}
+            onClick={() =>
+              persist({
+                foldedGroups: allFolded
+                  ? []
+                  : order.current.map((section) => section.key),
+              })
+            }
+          >
+            {allFolded ? "Open all" : "Fold all"}
+          </button>
+        )}
         <button onClick={() => flow.fitView(fitOptions)}>Fit all</button>
-        <button disabled={!!query || dragging} onClick={() => arrange()}>
+        <button disabled={!!query || !!dragging} onClick={() => arrange()}>
           Auto arrange
         </button>
         <button
-          disabled={!!query || dragging}
+          disabled={!!query || !!dragging}
           onClick={() => {
-            if (!confirm("Reset My order to name order?")) return;
+            if (!confirm("Reset the groups and the cards to name order?"))
+              return;
             order.current = byName(order.current, titles);
             arrange();
           }}
@@ -606,18 +722,45 @@ function Board(props: BoardProps) {
         nodesDraggable={!query}
         nodesFocusable={false}
         elementsSelectable={false}
+        autoPanOnNodeDrag={autoPan}
         onNodeDragStart={(_e, node) => {
-          if (node.type !== "repo") return;
+          setAutoPan(true);
+          if (node.type === "groupHeader") {
+            const index = order.current.findIndex(
+              (section) => section.key === node.data.key,
+            );
+            // Every group folds from `top`, so the header stays put.
+            drag.current = {
+              kind: "group",
+              id: node.id,
+              key: node.data.key,
+              order: order.current,
+              top: node.position.y - index * HEADER_STEP,
+            };
+            setDragging("group");
+            const folded = view();
+            setNodes((current) => place(current, folded, node.id));
+            return;
+          }
           drag.current = {
+            kind: "card",
             id: node.id,
             order: order.current,
             grid,
             view: view(),
           };
-          setDragging(true);
+          setDragging("card");
         }}
-        onNodeDrag={(_e, node) => void reorder(node, false)}
-        onNodeDragStop={(_e, node) => void reorder(node, true)}
+        onNodeDrag={(e, node) =>
+          node.type === "groupHeader"
+            ? moveHeader(node, false)
+            : void reorder(node, false, e)
+        }
+        onNodeDragStop={(e, node) =>
+          node.type === "groupHeader"
+            ? moveHeader(node, true)
+            : void reorder(node, true, e)
+        }
         onMoveEnd={(_e, viewport: Viewport) => persist({ viewport })}
         nodesConnectable={false}
         deleteKeyCode={null}
@@ -625,6 +768,14 @@ function Board(props: BoardProps) {
         <Background gap={22} size={1.5} color="var(--canvas-dot)" />
         <Controls showInteractive={false} fitViewOptions={fitOptions} />
       </ReactFlow>
+      {dragging === "card" && launches.length > 1 && (
+        <div ref={strip} className="launch-new-group">
+          Drop here to start a new group
+        </div>
+      )}
+      <p className="sr-only launch-announce" role="status" aria-live="polite">
+        {announcement}
+      </p>
       <details className="accessible-list">
         <summary>Project list</summary>
         {shown(order.current)

@@ -88,27 +88,40 @@ export function reconcile(order: MyOrder, launches: Card[]): MyOrder {
 const compare = (a: string, b: string) =>
   a.localeCompare(b, undefined, { sensitivity: "base" });
 
+const byTitle = (titles: Record<string, string>) => (a: string, b: string) =>
+  compare(titles[a] ?? "", titles[b] ?? "") || (a < b ? -1 : 1);
+
 /**
- * Name order: groups by name, with the group without a name last, and the
- * cards of a group by the title they show. Case does not matter.
+ * The sort A to Z: the cards of each group by the title they show, case
+ * ignored. The groups keep their order.
+ */
+export function cardsByTitle(
+  order: MyOrder,
+  titles: Record<string, string>,
+): MyOrder {
+  return order.map((section) => ({
+    key: section.key,
+    ids: [...section.ids].sort(byTitle(titles)),
+  }));
+}
+
+/**
+ * Name order, for Reset layout only: groups by name, with the group without
+ * a name last, and the cards of a group A to Z. Case does not matter.
  */
 export function byName(
   order: MyOrder,
   titles: Record<string, string>,
 ): MyOrder {
-  return [...order]
-    .sort(
+  return cardsByTitle(
+    [...order].sort(
       (a, b) =>
         Number(!a.key) - Number(!b.key) ||
         compare(groupName(a.key), groupName(b.key)) ||
         compare(a.key, b.key),
-    )
-    .map((section) => ({
-      key: section.key,
-      ids: [...section.ids].sort(
-        (a, b) => compare(titles[a] ?? "", titles[b] ?? "") || (a < b ? -1 : 1),
-      ),
-    }));
+    ),
+    titles,
+  );
 }
 
 /** A group's place on the board: from its header down to the next header. */
@@ -131,6 +144,7 @@ export type View = {
  * cards packed under it. Without headers (one group) the cards pack exactly
  * as a plain grid. A folded group takes its header row only. While a search
  * is on (`match`), a group with no match is left out and folds are ignored.
+ * The first group starts at `top` (0 by default).
  */
 export function rows(
   sections: MyOrder,
@@ -139,12 +153,13 @@ export function rows(
     folded: string[];
     headers: boolean;
     match?: (id: string) => boolean;
+    top?: number;
   },
 ): View {
   const folded = show.match ? [] : show.folded;
   const positions: Layout["positions"] = {},
     bands: Band[] = [];
-  let y = 0;
+  let y = show.top ?? 0;
   for (const section of sections) {
     const ids = show.match ? section.ids.filter(show.match) : section.ids;
     if (!ids.length) continue;
@@ -173,12 +188,12 @@ export function positionsFor(order: MyOrder, grid: Grid) {
   return rows(order, grid, { folded: [], headers: order.length > 1 }).positions;
 }
 
-export type Target = { key: string; index: number } | { newGroup: true };
+export type Target = { key: string; index: number };
 
 /**
  * Where a card dragged to `position` (its top left) lands on `view`: a group
- * and a place in it, or the new-group zone under the last group. A card over
- * a header lands in that header's group; over a folded group, at its end.
+ * and a place in it. A card over a header lands in that header's group; over
+ * a folded group, at its end; below the last group, at the end of that group.
  */
 export function dropTarget(
   view: View,
@@ -186,7 +201,6 @@ export function dropTarget(
   grid: Grid,
 ): Target {
   const probe = position.y + HEADER_STEP / 2;
-  if (probe >= view.end || !view.bands.length) return { newGroup: true };
   const band =
     [...view.bands].reverse().find((item) => probe >= item.y) ?? view.bands[0];
   if (band.folded) return { key: band.key, index: band.count };
@@ -199,10 +213,10 @@ export function dropTarget(
 }
 
 /**
- * Moves a card in My order. In My order it goes where it was dropped. Sorted
- * by name, a card dropped in its own group goes back to its place, and one
- * dropped in another group goes to the end of that group in My order; the
- * board shows it at its place by name.
+ * Moves a card in My order. By hand it goes where it was dropped. A to Z, a
+ * card dropped in its own group goes back to its place, and one dropped in
+ * another group goes to the end of that group in My order; the board shows it
+ * at its place by title. A group that does not exist yet starts first.
  */
 export function moveCard(
   order: MyOrder,
@@ -218,7 +232,7 @@ export function moveCard(
     ids: section.ids.filter((item) => item !== id),
   }));
   let section = next.find((item) => item.key === key);
-  if (!section) next.push((section = { key, ids: [] }));
+  if (!section) next.unshift((section = { key, ids: [] }));
   section.ids.splice(sort === "custom" ? index : section.ids.length, 0, id);
   return next.filter((item) => item.ids.length);
 }
@@ -240,4 +254,24 @@ export function renameGroup(order: MyOrder, from: string, to: string) {
         ? { key: to, ids: [...section.ids, ...moved] }
         : section,
     );
+}
+
+/**
+ * Moves a group, with its cards, so that it is at `index` in the result
+ * (clamped to the first and last place). An unknown group changes nothing.
+ */
+export function moveGroup(order: MyOrder, key: string, index: number) {
+  const section = order.find((item) => item.key === key);
+  if (!section) return order;
+  const next = order.filter((item) => item !== section);
+  next.splice(Math.max(0, Math.min(next.length, index)), 0, section);
+  return next;
+}
+
+/**
+ * The place a dragged header with top `y` takes among `count` folded groups
+ * laid out from 0, one header row each.
+ */
+export function groupIndexAt(y: number, count: number) {
+  return Math.max(0, Math.min(count - 1, Math.round(y / HEADER_STEP)));
 }
