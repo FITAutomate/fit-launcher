@@ -431,6 +431,9 @@ function Board(props: BoardProps) {
         type: "repo",
         dragHandle: ".drag-handle",
         position: { x: 0, y: 0 },
+        // Its buttons work during a search too, when the node is not
+        // draggable and React Flow would let clicks through to the pane.
+        style: { pointerEvents: "all" },
         data: {
           entry,
           title: titles[entry.id],

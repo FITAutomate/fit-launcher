@@ -119,8 +119,12 @@ test("a short card opens in place to the full card from the keyboard, Edit works
     await expect(opened.locator(".card-path")).toBeVisible();
     await expect(opened.locator(".jump-command")).toHaveText("alpha1");
     await expect(opened.locator(".drag-handle small")).toHaveText("Alpha");
-    await expect(opened.getByRole("button", { name: "Edit" })).toBeVisible();
-    await expect(opened.getByRole("button", { name: "Remove" })).toBeVisible();
+    await expect(
+      opened.getByRole("button", { name: "Edit", exact: true }),
+    ).toBeVisible();
+    await expect(
+      opened.getByRole("button", { name: "Remove", exact: true }),
+    ).toBeVisible();
     // The card below moves down; the open card covers nothing.
     await expect
       .poll(async () => {
@@ -137,7 +141,7 @@ test("a short card opens in place to the full card from the keyboard, Edit works
       before,
     );
 
-    await opened.getByRole("button", { name: "Edit" }).click();
+    await opened.getByRole("button", { name: "Edit", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(
       dialog.getByRole("heading", { name: "Edit shortcut" }),
