@@ -35,7 +35,7 @@ for (const name of files) {
   if (!allowed.test(name))
     throw Error("Unexpected public source file: " + name);
   if (
-    /(?:task.*\.xml|\.env|\.log|\.bak|workspace\.json|layout\.json)$/i.test(
+    /(?:task.*\.xml|\.env|\.log|\.bak|workspace\.json|layout\.json|window\.json)$/i.test(
       name,
     )
   )

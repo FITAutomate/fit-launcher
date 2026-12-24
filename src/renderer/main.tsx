@@ -26,6 +26,8 @@ function App() {
     [query, setQuery] = React.useState(""),
     [settings, setSettings] = React.useState(false),
     [wizard, setWizard] = React.useState(false),
+    // Not stored: the window is not kept on top at start.
+    [pinned, setPinned] = React.useState(false),
     [editing, setEditing] = React.useState<{
       entry?: Launch;
       discovery?: Discovery;
@@ -140,6 +142,8 @@ function App() {
         onGuide={() => setGuide(true)}
         onSettings={openSettings}
         onFeedback={() => setFeedback(true)}
+        pinned={pinned}
+        onPin={() => void window.launcher.keepOnTop(!pinned).then(setPinned)}
         toolsSlot={setToolsSlot}
       />
       {state.warnings.map((x) => (

@@ -106,10 +106,18 @@ test("a short card opens in place to the full card from the keyboard, Edit works
   const { app, page, dir } = await start();
   const layoutFile = path.join(dir, "layout.json");
   try {
+    // The layout of the wide window is stored first; wait for the one column
+    // of the smallest window, so what follows is measured against it.
+    const stored = async (): Promise<Record<string, { x: number }>> =>
+      JSON.parse(await fs.readFile(layoutFile, "utf8").catch(() => "{}"))
+        .positions ?? {};
     await expect
-      .poll(() => fs.readFile(layoutFile, "utf8").catch(() => ""))
-      .toContain('"positions"');
-    const before = JSON.parse(await fs.readFile(layoutFile, "utf8")).positions;
+      .poll(async () => {
+        const positions = Object.values(await stored());
+        return positions.length === 4 && positions.every((p) => p.x === 0);
+      })
+      .toBe(true);
+    const before = await stored();
     const details = toggle(page, "Alpha one");
     await expect(details).toHaveAttribute("aria-expanded", "false");
     await details.focus();
