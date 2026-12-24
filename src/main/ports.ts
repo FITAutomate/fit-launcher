@@ -1,7 +1,11 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import YAML from "yaml";
+import type { z } from "zod";
 import {
-  RegistrySchema,
+  AssignmentSchema,
+  ConnectedRegistrySchema,
+  RangeSchema,
   type Registry,
   type Listener,
   type PortSnapshot,
@@ -97,6 +101,50 @@ export function reconcile(
     errors: [],
   };
 }
+/**
+ * Reads a connected registry entry by entry. An entry that cannot be read is
+ * left out and named in plain words; no validation text reaches the page.
+ */
+export function readConnected(text: string, label: string) {
+  const file = ConnectedRegistrySchema.safeParse(YAML.parse(text));
+  if (!file.success)
+    throw Error(`${label} is not a port registry Launcher can read.`);
+  const registry: Registry = { ranges: {}, assignments: [] },
+    skipped: string[] = [];
+  const reason = (raw: unknown, error: z.ZodError, whole: string) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
+      return "it is not an entry";
+    const key = error.issues[0]?.path[0];
+    if (typeof key !== "string") return whole;
+    return key in raw ? `its ${key} is not valid` : `it has no ${key}`;
+  };
+  for (const [key, raw] of Object.entries(file.data.ranges)) {
+    const range = RangeSchema.safeParse(raw);
+    if (range.success) registry.ranges[key] = range.data;
+    else
+      skipped.push(
+        `Range "${key}" in ${label} is not shown: ${reason(raw, range.error, "its end comes before its start")}.`,
+      );
+  }
+  file.data.assignments.forEach((raw, i) => {
+    const row = AssignmentSchema.safeParse(raw);
+    if (row.success) {
+      registry.assignments.push(row.data);
+      return;
+    }
+    const entry = (raw && typeof raw === "object" ? raw : {}) as Record<
+      string,
+      unknown
+    >;
+    const name = [entry.repo, entry.surface].find(
+      (x): x is string => typeof x === "string" && x.trim() !== "",
+    );
+    skipped.push(
+      `"${name ?? `Entry ${i + 1}`}" in ${label} is not shown: ${reason(raw, row.error, "it is not valid")}.`,
+    );
+  });
+  return { registry, skipped };
+}
 export async function portModel(
   listeners: Listener[],
   local: Registry,
@@ -109,13 +157,12 @@ export async function portModel(
   const errors: string[] = [];
   if (external)
     try {
-      sources.push({
-        registry: RegistrySchema.parse(
-          YAML.parse(await fs.readFile(external, "utf8")),
-        ),
-        origin: external,
-        readOnly: true,
-      });
+      const { registry, skipped } = readConnected(
+        await fs.readFile(external, "utf8"),
+        path.basename(external),
+      );
+      sources.push({ registry, origin: external, readOnly: true });
+      errors.push(...skipped);
     } catch (e) {
       errors.push("Connected registry: " + String(e));
     }
