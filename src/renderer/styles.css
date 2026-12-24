@@ -2,6 +2,8 @@
   font-family: "Segoe UI", sans-serif;
   font-synthesis: none;
   color-scheme: light dark;
+  /* Checkboxes and other native controls mark their checked state in fit-blue. */
+  accent-color: var(--primary);
   font-size: 14px;
   /* Launchpad's colours: one token per row of the table in
      https://github.com/FITAutomate/fit-launcher/issues/65 ("Part 2: the
@@ -735,10 +737,16 @@ code {
   background: var(--surface) !important;
   color: var(--caption) !important;
 }
-.react-flow__controls button {
-  background: var(--control-surface);
-  color: var(--text);
-  border-color: var(--control-boundary);
+/* The zoom controls take their colours through xyflow's own variables, so
+   its hover rule reads them too. */
+.react-flow__controls {
+  --xy-controls-button-background-color: var(--control-surface);
+  --xy-controls-button-background-color-hover: var(--hover);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-color-hover: var(--text);
+  --xy-controls-button-border-color: var(--control-boundary);
+  --xy-controls-box-shadow: 0 0 2px 1px
+    color-mix(in srgb, var(--shade) 8%, transparent);
 }
 .react-flow__controls button svg {
   fill: currentColor;
