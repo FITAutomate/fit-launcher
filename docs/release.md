@@ -25,6 +25,6 @@ Compare with the attached `.sha256`. Run the portable smoke against that exact Z
 
 ## Update, relocate or roll back
 
-Quit Launcher from its tray first. Keep `data`, replace **only** `app` with the extracted version, then launch its executable. To roll back, restore the prior `app` folder; this preview uses schema version 1. Keep a profile export/backup before updates. Backups of individual configuration files are under `data/backups`.
+Quit Launchpad from its tray first. Keep `data`, replace **only** `app` with the extracted version, then launch its executable. To roll back, restore the prior `app` folder; this preview uses schema version 1. Keep a profile export/backup before updates. Backups of individual configuration files are under `data/backups`.
 
 Moving the complete folder preserves the data relationship. Repoint project roots if projects moved separately. Startup is an explicit opt-in registration containing the executable/data paths; repair or disable it in Settings after relocation. Multiple different data directories are independent profiles.

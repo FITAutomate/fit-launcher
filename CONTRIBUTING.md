@@ -1,6 +1,6 @@
 # Contributing
 
-FIT Launcher is a small Windows utility for quick tasks across local projects. Keep the app useful without an organization's registry, credentials or directory layout.
+Launchpad is a small Windows utility for quick tasks across local projects. Keep the app useful without an organization's registry, credentials or directory layout.
 
 ## Develop on Windows x64
 
