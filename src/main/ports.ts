@@ -139,11 +139,16 @@ export function readConnected(text: string, label: string) {
       string,
       unknown
     >;
-    const name = [entry.repo, entry.surface].find(
-      (x): x is string => typeof x === "string" && x.trim() !== "",
-    );
+    // A repo can have one entry per surface, so the surface tells them apart.
+    const text = (x: unknown) =>
+      typeof x === "string" && x.trim() !== "" ? x : "";
+    const repo = text(entry.repo),
+      surface = text(entry.surface);
+    const name =
+      (repo ? `"${repo}"` : `Entry ${i + 1}`) +
+      (surface ? ` (${surface} surface)` : "");
     skipped.push(
-      `"${name ?? `Entry ${i + 1}`}" in ${label} is not shown: ${reason(raw, row.error, "it is not valid")}.`,
+      `${name} in ${label} is not shown: ${reason(raw, row.error, "it is not valid")}.`,
     );
   });
   return { registry, skipped };

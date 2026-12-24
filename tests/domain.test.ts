@@ -292,8 +292,8 @@ test("one connected entry that cannot be read is named in plain words and the re
         "  fixture_web: { start: 47600, end: 47609 }",
         "  fixture_tools: { start: 47610, end: 47629 }",
         "assignments:",
-        "  - { repo: fixture-web, default_port: 47601 }",
-        "  - { repo: fixture-docs, surface: docs, preview_port: 47712 }",
+        "  - { repo: fixture-web, surface: app, default_port: 47601 }",
+        "  - { repo: fixture-web, surface: docs, preview_port: 47712 }",
         "  - { repo: fixture-tools, default_port: 47611 }",
         "",
       ].join("\n"),
@@ -316,8 +316,12 @@ test("one connected entry that cannot be read is named in plain words and the re
       "fixture-web",
       "local",
     ]);
+    // The same repo shows with its app surface; the message names the docs one.
+    expect(
+      result.assignments.find((x) => x.repo === "fixture-web")?.surface,
+    ).toBe("app");
     expect(result.errors).toEqual([
-      '"fixture-docs" in fixture-ports.yaml is not shown: it has no default_port.',
+      '"fixture-web" (docs surface) in fixture-ports.yaml is not shown: it has no default_port.',
     ]);
     expect(await fs.readFile(file)).toEqual(before);
   }));
@@ -341,9 +345,9 @@ test("a connected range that cannot be read is named and the other ranges show",
   expect(skipped).toEqual([
     'Range "fixture_back" in fixture-ports.yaml is not shown: its end comes before its start.',
     'Range "fixture_half" in fixture-ports.yaml is not shown: it has no end.',
-    '"Entry 1" in fixture-ports.yaml is not shown: it is not an entry.',
+    "Entry 1 in fixture-ports.yaml is not shown: it is not an entry.",
     '"fixture-bad-port" in fixture-ports.yaml is not shown: its default_port is not valid.',
-    '"fixture-surface" in fixture-ports.yaml is not shown: it has no repo.',
+    "Entry 3 (fixture-surface surface) in fixture-ports.yaml is not shown: it has no repo.",
   ]);
   expect(() => readConnected("- a list", "fixture-ports.yaml")).toThrow(
     "fixture-ports.yaml is not a port registry Launcher can read.",

@@ -6,7 +6,8 @@ import path from "node:path";
 /**
  * A fictional profile connected to a registry with two ranges, two good
  * assignments and one entry with no default_port (it names its port under
- * another key). The helper folder, when given, replaces the scan.
+ * another key) for a repo that also has an entry that shows. The helper
+ * folder, when given, replaces the scan.
  */
 async function start(scan?: string) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-registry-")),
@@ -20,8 +21,8 @@ async function start(scan?: string) {
       "  fixture_web: { start: 47600, end: 47609 }",
       "  fixture_tools: { start: 47610, end: 47629 }",
       "assignments:",
-      "  - { repo: fixture-web, default_port: 47601, path: '' }",
-      "  - { repo: fixture-docs, surface: docs, preview_port: 47712 }",
+      "  - { repo: fixture-web, surface: app, default_port: 47601, path: '' }",
+      "  - { repo: fixture-web, surface: docs, preview_port: 47712 }",
       "  - { repo: fixture-tools, default_port: 47611, path: '' }",
       "",
     ].join("\n"),
@@ -78,8 +79,12 @@ test("one connected entry that cannot be read is named and every other range and
       await expect(
         page.locator(".assignment strong", { hasText: repo }),
       ).toBeVisible();
+    // fixture-web shows once (its app surface); the warning names its docs surface.
+    await expect(
+      page.locator(".assignment strong", { hasText: "fixture-web" }),
+    ).toHaveCount(1);
     await expect(page.locator(".warning")).toHaveText(
-      '"fixture-docs" in fixture-ports.yaml is not shown: it has no default_port.',
+      '"fixture-web" (docs surface) in fixture-ports.yaml is not shown: it has no default_port.',
     );
     await expect(page.getByText(raw)).toHaveCount(0);
   } finally {
