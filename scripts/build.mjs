@@ -1,6 +1,6 @@
+import fs from "node:fs/promises";
 import { build as bundle } from "esbuild";
 import { build } from "vite";
-import "./generate-icon.mjs";
 await bundle({
   entryPoints: ["src/main/index.ts"],
   bundle: true,
@@ -23,3 +23,5 @@ await build({
   base: "./",
   build: { outDir: "../../dist/renderer", emptyOutDir: true },
 });
+// The window and the tray load the app icon from beside dist/main.cjs.
+await fs.copyFile("resources/icon.ico", "dist/icon.ico");

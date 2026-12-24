@@ -256,30 +256,23 @@ else {
           win.hide();
         }
       });
-      const size = 32,
-        buffer = Buffer.alloc(size * size * 4);
-      for (let y = 0; y < size; y++)
-        for (let x = 0; x < size; x++) {
-          const i = (y * size + x) * 4;
-          const mark =
-            (x > 7 && x < 13 && y > 7 && y < 25) ||
-            (y > 7 && y < 12 && x > 7 && x < 25) ||
-            (y > 15 && y < 19 && x > 7 && x < 21);
-          buffer[i] = mark ? 205 : 32;
-          buffer[i + 1] = mark ? 186 : 23;
-          buffer[i + 2] = mark ? 111 : 16;
-          buffer[i + 3] = 255;
-        }
-      const icon = nativeImage.createFromBitmap(buffer, {
-        width: size,
-        height: size,
-      });
+      // resources/icon.ico, copied beside main.cjs by scripts/build.mjs. One
+      // ICO holds every size, so Windows picks the window and tray size.
+      const icon = nativeImage.createFromPath(path.join(__dirname, "icon.ico"));
+      if (icon.isEmpty()) {
+        dialog.showErrorBox(
+          "Launchpad cannot start",
+          "The app icon is missing from this build.",
+        );
+        app.exit(1);
+        return;
+      }
       win.setIcon(icon);
       tray = new Tray(icon);
-      tray.setToolTip("FIT Launcher");
+      tray.setToolTip("Launchpad");
       tray.setContextMenu(
         Menu.buildFromTemplate([
-          { label: "Open FIT Launcher", click: () => win.show() },
+          { label: "Open Launchpad", click: () => win.show() },
           { label: "Quit", click: () => app.quit() },
         ]),
       );
