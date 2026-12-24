@@ -47,6 +47,11 @@ import {
   type Tracked,
   type WindowEvent,
 } from "./window-state";
+// A stored and matched Windows identity, so it must not follow productName.
+// It names the Start with Windows Run value that earlier versions wrote (the
+// login item calls below pass no name, so Windows uses this id) and it groups
+// taskbar pins. Set before anything reads login items or makes a window.
+app.setAppUserModelId("electron.app.FIT Launcher");
 const dataDir = dataLocation(process.execPath, process.argv, app.isPackaged);
 app.setPath("userData", path.join(dataDir, "session"));
 app.setAppLogsPath(path.join(dataDir, "logs"));
