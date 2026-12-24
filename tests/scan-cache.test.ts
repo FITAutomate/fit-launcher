@@ -52,6 +52,18 @@ test("after invalidate a read neither joins nor returns a scan that began before
   expect(scans).toHaveLength(2);
 });
 
+test("a scan that began before invalidate and finishes alone is not cached", async () => {
+  const { cache, scans } = harness();
+  void cache.read();
+  cache.invalidate();
+  scans[0].resolve(["before"]);
+  await settle();
+  const next = cache.read();
+  expect(scans).toHaveLength(2);
+  scans[1].resolve(["after"]);
+  await expect(next).resolves.toEqual(["after"]);
+});
+
 test("an older scan that ends first does not clear the newer scan in flight", async () => {
   // maxAge 0: the cache never answers, so a read joins the scan in flight.
   const { cache, scans } = harness(0);
