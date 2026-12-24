@@ -39,8 +39,8 @@ const CONTROLS_ROOM = 100;
  * two short cards in one column, with the zoom buttons below them.
  *
  * The width is set by the icon bar, not by a card: each icon keeps the width
- * of its word while the word is hidden, and the bar keeps room for a pin at
- * its end. tests/app-frame.spec.ts checks at this width that the open icon
+ * of its word while the word is hidden, and the bar holds the Keep on top
+ * pin too. tests/app-frame.spec.ts checks at this width that the open icon
  * bar fits and nothing in the header is cut off. It must stay at one column:
  * at least CARD_WIDTH + 2 * PADDING and below 2 * CARD_WIDTH + GAP + 2 *
  * PADDING.

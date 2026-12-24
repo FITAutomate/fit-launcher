@@ -40,6 +40,8 @@ export interface Bridge {
   startup(enabled: boolean): Promise<AppState>;
   feedback(input: FeedbackInput): Promise<void>;
   quit(): Promise<void>;
+  /** Keeps the window above other windows; gives the state it is now in. Not stored: off at every start. */
+  keepOnTop(enabled: boolean): Promise<boolean>;
   guideGit(): Promise<GuideGit>;
   guideCheck(link: string): Promise<GuideCheck>;
   guideSignIn(): Promise<GuideSignIn>;

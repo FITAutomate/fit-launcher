@@ -7,6 +7,7 @@ import {
   Menu,
   nativeImage,
   nativeTheme,
+  screen,
   shell,
 } from "electron";
 import fs from "node:fs/promises";
@@ -32,6 +33,14 @@ import { portModel, governed } from "./ports";
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
 import { MIN_WINDOW } from "../shared/board-size";
+import {
+  nextWindowState,
+  placeWindow,
+  readWindowState,
+  writeWindowState,
+  type Tracked,
+  type WindowEvent,
+} from "./window-state";
 const dataDir = dataLocation(process.execPath, process.argv, app.isPackaged);
 app.setPath("userData", path.join(dataDir, "session"));
 app.setAppLogsPath(path.join(dataDir, "logs"));
@@ -147,9 +156,20 @@ else {
       nativeTheme.themeSource = store.workspace.theme;
       const backgroundColor = () =>
         nativeTheme.shouldUseDarkColors ? "#0d1320" : "#f4f6fb";
+      // The saved bounds go to the constructor: one setBounds after it lands
+      // at the wrong size on a screen whose scale differs from the main one.
+      // The minimum that the place is fitted to here is MIN_WINDOW, a content
+      // size and so below the outer minimum; fitMinimum below grows a window
+      // that is smaller than the real one.
+      const placed = placeWindow(
+        readWindowState(dataDir),
+        screen.getAllDisplays(),
+        screen.getPrimaryDisplay(),
+        MIN_WINDOW,
+      );
       win = new BrowserWindow({
-        width: 1350,
-        height: 930,
+        ...placed.bounds,
+        show: false,
         title: "FIT Launcher",
         backgroundColor: backgroundColor(),
         webPreferences: {
@@ -159,26 +179,57 @@ else {
           sandbox: true,
         },
       });
-      // MIN_WINDOW is a content size; the minimum is set on the outer size:
-      // MIN_WINDOW plus what the frame and the menu bar take. The menu bar
-      // is laid out only once the window has painted, so the frame is
-      // measured then; measured right after the constructor it leaves the
-      // menu bar out. Electron keeps every later resize, also a restored
-      // one, at or above the minimum.
-      win.once("ready-to-show", () => {
+      // The smallest window. MIN_WINDOW is a content size; the minimum is set
+      // on the outer size, which adds what the frame and the menu bar take.
+      // The menu bar is not always laid out yet when the window is made or
+      // first painted, so this runs again when it is painted and each time
+      // the content is laid out, and a window below the new minimum grows to
+      // it.
+      const fitMinimum = () => {
         const [outerWidth, outerHeight] = win.getSize();
         const [contentWidth, contentHeight] = win.getContentSize();
-        win.setMinimumSize(
-          MIN_WINDOW.width + outerWidth - contentWidth,
-          MIN_WINDOW.height + outerHeight - contentHeight,
-        );
-      });
+        const min = {
+          width: MIN_WINDOW.width + outerWidth - contentWidth,
+          height: MIN_WINDOW.height + outerHeight - contentHeight,
+        };
+        win.setMinimumSize(min.width, min.height);
+        if (outerWidth < min.width || outerHeight < min.height)
+          win.setSize(
+            Math.max(outerWidth, min.width),
+            Math.max(outerHeight, min.height),
+          );
+      };
+      fitMinimum();
+      win.once("ready-to-show", fitMinimum);
+      win.contentView.on("bounds-changed", fitMinimum);
+      win.show();
+      if (placed.maximized) win.maximize();
+      // What is saved, and the size the window reported for it; see
+      // nextWindowState. A window nobody touched writes nothing.
+      const { width, height } = win.getNormalBounds();
+      let tracked: Tracked = { saved: placed, reported: { width, height } };
       nativeTheme.on("updated", () => {
         if (!win.isDestroyed()) win.setBackgroundColor(backgroundColor());
       });
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e) => e.preventDefault());
+      // A minimized window reports itself as not maximized, so it changes
+      // nothing. getNormalBounds: a maximized window keeps the size and place
+      // it restores to.
+      const saveWindow = (event: WindowEvent) => {
+        if (win.isMinimized()) return;
+        const next = nextWindowState(tracked, event, win.getNormalBounds());
+        const changed =
+          JSON.stringify(next.saved) !== JSON.stringify(tracked.saved);
+        tracked = next;
+        if (changed) writeWindowState(dataDir, next.saved);
+      };
+      win.on("resized", () => saveWindow("resized"));
+      win.on("moved", () => saveWindow("moved"));
+      win.on("maximize", () => saveWindow("maximize"));
+      win.on("unmaximize", () => saveWindow("unmaximize"));
       win.on("close", (e) => {
+        saveWindow("close");
         if (!quitting) {
           e.preventDefault();
           win.hide();
@@ -469,6 +520,10 @@ else {
                 ],
               );
               return;
+            }
+            if (op === "keepOnTop") {
+              win.setAlwaysOnTop(z.boolean().parse(args[0]));
+              return win.isAlwaysOnTop();
             }
             if (op === "quit") {
               app.quit();

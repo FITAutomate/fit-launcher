@@ -4,6 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { Store } from "../src/main/store";
 import { validateTransfer } from "../src/main/profile";
+import {
+  WINDOW_FILE,
+  readWindowState,
+  writeWindowState,
+} from "../src/main/window-state";
 test("portable stores reject stale writes and retain a recoverable backup", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-store-"));
   try {
@@ -205,6 +210,37 @@ test("profile exports carry the group state, and exports from before it still im
       foldedGroups: [],
       groupColors: {},
     });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(fresh, { recursive: true, force: true });
+  }
+});
+test("the window's size and place stay out of a profile export, and an import leaves them alone", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-window-export-"));
+  const fresh = await fs.mkdtemp(path.join(os.tmpdir(), "fit-window-import-"));
+  try {
+    const window = {
+      bounds: { x: 40, y: 30, width: 900, height: 650 },
+      maximized: true,
+    };
+    writeWindowState(dir, window);
+    const store = new Store(dir);
+    await store.init();
+    const exported = JSON.stringify(await store.transfer());
+    expect(exported).not.toContain("maximized");
+    expect(exported).not.toContain("bounds");
+
+    const other = {
+      bounds: { x: -1200, y: 10, width: 1000, height: 700 },
+      maximized: false,
+    };
+    writeWindowState(fresh, other);
+    const before = await fs.readFile(path.join(fresh, WINDOW_FILE));
+    const target = new Store(fresh);
+    await target.init();
+    await target.replace(JSON.parse(exported));
+    expect(await fs.readFile(path.join(fresh, WINDOW_FILE))).toEqual(before);
+    expect(readWindowState(fresh)).toEqual(other);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
     await fs.rm(fresh, { recursive: true, force: true });

@@ -20,6 +20,7 @@ function IconButton({
   name,
   word = name,
   current,
+  pressed,
   onClick,
   children,
 }: {
@@ -27,6 +28,8 @@ function IconButton({
   name: string;
   word?: string;
   current?: boolean;
+  /** A toggle: the screen reader hears pressed or not pressed. */
+  pressed?: boolean;
   onClick: () => void;
   children?: React.ReactNode;
 }) {
@@ -36,6 +39,7 @@ function IconButton({
       aria-label={name}
       title={name}
       aria-current={current ? "page" : undefined}
+      aria-pressed={pressed}
       onClick={onClick}
     >
       <Icon name={icon} />
@@ -58,6 +62,9 @@ export default function Header(props: {
   onGuide: () => void;
   onSettings: () => void;
   onFeedback: () => void;
+  /** Whether the window is kept on top, as main reports it. */
+  pinned: boolean;
+  onPin: () => void;
   /**
    * Where Launch paints its board tools. In a narrow window it is the popover
    * behind More; styles.css decides which, from the width of the window.
@@ -136,8 +143,14 @@ export default function Header(props: {
               onClick={props.onGuide}
             />
           </div>
-          {/* The end keeps room for a Keep on top pin. */}
-          <div className="icon-group end">
+          <div className="icon-group">
+            <IconButton
+              icon={props.pinned ? "pinned" : "pin"}
+              name="Keep on top"
+              word="On top"
+              pressed={props.pinned}
+              onClick={props.onPin}
+            />
             <IconButton
               icon="settings"
               name="Settings"

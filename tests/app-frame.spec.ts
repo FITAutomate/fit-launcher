@@ -16,6 +16,7 @@ const ICONS = [
   "Discovered",
   "Ports",
   "Get a project from GitHub",
+  "Keep on top",
   "Settings",
   "Send feedback",
 ];
@@ -41,6 +42,9 @@ async function start() {
       })),
     }),
   );
+  return open(dir);
+}
+async function open(dir: string) {
   const app = await electron.launch({ args: [".", "--data-dir", dir] });
   const page = await app.firstWindow();
   await expect(page.locator(".repo-card").first()).toBeVisible();
@@ -326,6 +330,64 @@ test("More holds the board tools, and each works from there", async () => {
     await expect(tools).toBeHidden();
     for (const button of await folds.all())
       await expect(button).toHaveAttribute("aria-expanded", "true");
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the pin keeps the smallest window on top until it is pressed again, says so, and is off after a restart", async () => {
+  const started = await start();
+  let { app, page } = started;
+  const { dir } = started;
+  const onTop = (app: ElectronApplication) =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].isAlwaysOnTop(),
+    );
+  const shape = (page: Page) =>
+    icon(page, "Keep on top").locator("svg").innerHTML();
+  try {
+    // In the smallest window, where the pin is the last room in the bar.
+    await resize(app, 1, 1);
+    await expect
+      .poll(() => inner(page))
+      .toEqual([MIN_WINDOW.width, MIN_WINDOW.height]);
+    const pin = icon(page, "Keep on top");
+    const r = await box(pin);
+    expect(r.x + r.width).toBeLessThanOrEqual(MIN_WINDOW.width);
+    await expect(pin).toHaveAttribute("aria-pressed", "false");
+    const off = await shape(page);
+    expect(await onTop(app)).toBe(false);
+
+    await pin.click();
+    await expect(pin).toHaveAttribute("aria-pressed", "true");
+    expect(await onTop(app)).toBe(true);
+    expect(await shape(page)).not.toBe(off);
+
+    // Settings opens above the pinned window and closes again.
+    const dialog = page.getByRole("dialog");
+    await icon(page, "Settings").click();
+    await expect(
+      dialog.getByRole("heading", { name: "Settings" }),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "Close dialog" }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await onTop(app)).toBe(true);
+
+    await pin.click();
+    await expect(pin).toHaveAttribute("aria-pressed", "false");
+    expect(await onTop(app)).toBe(false);
+    expect(await shape(page)).toBe(off);
+
+    await pin.click();
+    await expect(pin).toHaveAttribute("aria-pressed", "true");
+    await app.close();
+    ({ app, page } = await open(dir));
+    await expect(icon(page, "Keep on top")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(await onTop(app)).toBe(false);
   } finally {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });
