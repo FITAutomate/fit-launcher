@@ -20,7 +20,7 @@ export interface GuideFailure {
   details?: string;
 }
 export type GuideGit = { ok: true; version: string } | GuideFailure;
-/** `project` is the link in the form Launcher will use. */
+/** `project` is the link in the form Launchpad will use. */
 export type GuideCheck = { ok: true; project: string } | GuideFailure;
 export type GuideSignIn = { ok: true } | GuideFailure;
 /** `null` when the person closed the folder picker without choosing. */

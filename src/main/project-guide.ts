@@ -196,7 +196,7 @@ export function createGuide({
       const exe = await findGit();
       if (!exe) return fail("no-git");
       try {
-        // Not recursive: Launcher never writes into a folder that exists.
+        // Not recursive: Launchpad never writes into a folder that exists.
         await fs.mkdir(target);
       } catch (e) {
         const code = (e as NodeJS.ErrnoException).code;

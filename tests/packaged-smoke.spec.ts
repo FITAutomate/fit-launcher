@@ -11,7 +11,7 @@ test("desktop window uses portable data and packaged Windows helper", async () =
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole("heading", { name: "FIT Launcher", exact: true }),
+      page.getByRole("heading", { name: "Launchpad", exact: true }),
     ).toBeVisible();
     const state = await page.evaluate(() => window.launcher.state());
     expect(state.dataDir).toBe(dir);

@@ -159,7 +159,7 @@ test("a public project goes from the Launch empty state to a working card with n
     void d.dismiss();
   });
   try {
-    // The smallest window Launcher allows, so the last step's buttons must
+    // The smallest window Launchpad allows, so the last step's buttons must
     // be brought into view.
     await app.evaluate(
       ({ BrowserWindow }, [w, h]) =>
@@ -246,7 +246,7 @@ test("an empty project is a success and the guide says it is empty", async () =>
   }
 });
 
-test("without Git the guide explains Git and links its download, and the rest of Launcher works", async () => {
+test("without Git the guide explains Git and links its download, and the rest of Launchpad works", async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "fit-guide-nogit-"));
   const empty = path.join(temp, "empty");
   await fs.mkdir(empty);
@@ -299,7 +299,7 @@ test("from the welcome screen, a missing project may be a wrong link or private,
   const { app, page } = await start(f.data, f.env, null);
   try {
     await expect(
-      page.getByRole("heading", { name: "Welcome to FIT Launcher" }),
+      page.getByRole("heading", { name: "Welcome to Launchpad" }),
     ).toBeVisible();
     await page
       .getByRole("dialog")

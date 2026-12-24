@@ -22,9 +22,7 @@ test("feedback opens this repository with encoded typed fields and limited envir
   );
   expect(url.searchParams.get("body")).toContain("**Where were you:** Ports");
   expect(url.searchParams.get("body")).toContain(feedback.what);
-  expect(url.searchParams.get("body")).toContain(
-    "FIT Launcher: 0.1.0-preview.3",
-  );
+  expect(url.searchParams.get("body")).toContain("Launchpad: 0.1.0-preview.3");
   expect(url.searchParams.get("body")).toContain("Windows: 10.0.26300 (x64)");
   expect([...url.searchParams.keys()]).toEqual(["title", "body"]);
 });

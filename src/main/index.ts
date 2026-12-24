@@ -191,7 +191,7 @@ else {
       win = new BrowserWindow({
         ...placed.bounds,
         show: false,
-        title: "FIT Launcher",
+        title: "Launchpad",
         backgroundColor: backgroundColor(),
         webPreferences: {
           preload: path.join(__dirname, "preload.cjs"),
@@ -491,9 +491,7 @@ else {
             if (op === "exportConfig") {
               const chosen = await dialog.showSaveDialog(win, {
                 defaultPath: "fit-launcher-profile.json",
-                filters: [
-                  { name: "FIT Launcher profile", extensions: ["json"] },
-                ],
+                filters: [{ name: "Launchpad profile", extensions: ["json"] }],
               });
               if (chosen.canceled || !chosen.filePath) return false;
               await fs.writeFile(
@@ -507,9 +505,7 @@ else {
               pendingImport = undefined;
               const chosen = await dialog.showOpenDialog(win, {
                 properties: ["openFile"],
-                filters: [
-                  { name: "FIT Launcher profile", extensions: ["json"] },
-                ],
+                filters: [{ name: "Launchpad profile", extensions: ["json"] }],
               });
               if (chosen.canceled) return null;
               const input = JSON.parse(
@@ -586,13 +582,13 @@ else {
       await win.loadFile(path.join(__dirname, "renderer", "index.html"));
     })
     .catch((e) => {
-      dialog.showErrorBox("FIT Launcher", String(e));
+      dialog.showErrorBox("Launchpad", String(e));
       app.exit(1);
     });
   app.on("before-quit", (e) => {
     quitting = true;
     // Quitting during a download stops Git and removes the unfinished folder
-    // before Launcher exits.
+    // before Launchpad exits.
     const stopping = guide.cancel();
     if (stopping) {
       e.preventDefault();

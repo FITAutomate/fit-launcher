@@ -111,7 +111,7 @@ export function reconcile(
 export function readConnected(text: string, label: string) {
   const file = ConnectedRegistrySchema.safeParse(YAML.parse(text));
   if (!file.success)
-    throw Error(`${label} is not a port registry Launcher can read.`);
+    throw Error(`${label} is not a port registry Launchpad can read.`);
   const registry: Registry = { ranges: {}, assignments: [] },
     skipped: string[] = [];
   const reason = (raw: unknown, error: z.ZodError, whole: string) => {
@@ -160,8 +160,8 @@ export type Scan =
 /** A scan failure in plain words for the page; the raw error goes to the app log. */
 export function scanFailure(e: unknown) {
   return (e as { timedOut?: boolean } | null)?.timedOut
-    ? `Windows took longer than ${HELPER_TIMEOUT_MS / 1000} seconds to list the ports in use, so Launcher stopped waiting. The registry shows without live state.`
-    : "Launcher could not read the ports in use from Windows. The registry shows without live state. Details are in the app log.";
+    ? `Windows took longer than ${HELPER_TIMEOUT_MS / 1000} seconds to list the ports in use, so Launchpad stopped waiting. The registry shows without live state.`
+    : "Launchpad could not read the ports in use from Windows. The registry shows without live state. Details are in the app log.";
 }
 /**
  * A Stop fault in plain words for the page; the raw error goes to the app log.
@@ -175,9 +175,9 @@ export function stopFailure(e: unknown, step: "list" | "stop") {
   if (step === "list")
     return timedOut
       ? `${limit} to list the ports in use, so nothing was stopped. Inspect again.`
-      : "Launcher could not read the ports in use from Windows, so nothing was stopped. Details are in the app log.";
+      : "Launchpad could not read the ports in use from Windows, so nothing was stopped. Details are in the app log.";
   return timedOut
-    ? `${limit} to stop the process, so Launcher stopped waiting. The process may or may not have stopped; the list shows what is running now.`
+    ? `${limit} to stop the process, so Launchpad stopped waiting. The process may or may not have stopped; the list shows what is running now.`
     : "Windows could not stop the process. Details are in the app log.";
 }
 export async function portModel(

@@ -5,7 +5,7 @@ $ErrorActionPreference='Stop'
 function Refuse([string]$Message){ Write-Output (ConvertTo-Json -InputObject @{ok=$false;message=$Message} -Compress); exit 0 }
 $changed='Process identity changed. Inspect again.'
 $protected='Protected process. Stop refused.'
-$denied='Windows did not let Launcher stop this process. It may belong to another user or need administrator rights. Nothing was stopped.'
+$denied='Windows did not let Launchpad stop this process. It may belong to another user or need administrator rights. Nothing was stopped.'
 $rows=@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq $Address })
 if(-not @($rows | Where-Object OwningProcess -eq $Owner).Count){Refuse 'Port owner changed. Inspect again.'}
 if($Owner -le 4 -or $Owner -eq $LauncherPid -or $Owner -eq $PID){Refuse $protected}
@@ -37,7 +37,7 @@ try {
  [long]$createdTime=0;[long]$exitTime=0;[long]$kernelTime=0;[long]$userTime=0
  $image=[LauncherNative]::Image($handle)
  if(-not [LauncherNative]::GetProcessTimes($handle,[ref]$createdTime,[ref]$exitTime,[ref]$kernelTime,[ref]$userTime) -or $exitTime -ne 0 -or (ConvertTo-CreatedText $createdTime) -cne $Created){$refusal=$changed}
- elseif(-not $image){$refusal='Launcher could not read which program this process runs. Nothing was stopped.'}
+ elseif(-not $image){$refusal='Launchpad could not read which program this process runs. Nothing was stopped.'}
  elseif($ProtectedNames -contains [IO.Path]::GetFileNameWithoutExtension($image).ToLower()){$refusal=$protected}
  else {
   $failed=[LauncherNative]::Terminate($handle)

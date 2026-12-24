@@ -54,14 +54,14 @@ const check = async (root, initial = false) => {
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole("heading", { name: "FIT Launcher", exact: true }),
+      page.getByRole("heading", { name: "Launchpad", exact: true }),
     ).toBeVisible();
     const data = await page.evaluate(() => window.launcher.state());
     if (data.dataDir !== path.join(root, "data"))
       throw Error("Data is tied to the working directory");
     if (initial) {
       await expect(
-        page.getByRole("heading", { name: "Welcome to FIT Launcher" }),
+        page.getByRole("heading", { name: "Welcome to Launchpad" }),
       ).toBeVisible();
       if (
         data.workspace.roots.length ||

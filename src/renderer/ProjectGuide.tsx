@@ -9,12 +9,12 @@ import type {
 const steps = [
   {
     title: "Check Git",
-    purpose: "Launcher uses Git to copy the project to this computer.",
+    purpose: "Launchpad uses Git to copy the project to this computer.",
   },
   {
     title: "Choose the project",
     purpose:
-      "Paste the project's GitHub link. Launcher checks that GitHub answers for it.",
+      "Paste the project's GitHub link. Launchpad checks that GitHub answers for it.",
   },
   {
     title: "Sign in, only when needed",
@@ -30,7 +30,7 @@ const steps = [
   },
   {
     title: "Ready",
-    purpose: "Launcher checks the folder and adds its card to Launch.",
+    purpose: "Launchpad checks the folder and adds its card to Launch.",
   },
 ];
 // One plain sentence for each failure; the step's buttons are the next action.
@@ -40,19 +40,19 @@ const sentences: Record<GuideFailureKind, string> = {
   "bad-link":
     "This is not a link to a GitHub project. Copy the link from the project's page; it looks like https://github.com/owner/project.",
   offline:
-    "Launcher could not reach GitHub. Check your internet connection, then try again.",
+    "Launchpad could not reach GitHub. Check your internet connection, then try again.",
   "not-found-or-private":
     "GitHub did not find this project. The link may be wrong, or the project is private and needs you to sign in.",
   "no-helper":
-    "Git on this computer has no sign-in helper, so Launcher cannot start a sign-in. Git for Windows includes one: install it from its page, then sign in again.",
+    "Git on this computer has no sign-in helper, so Launchpad cannot start a sign-in. Git for Windows includes one: install it from its page, then sign in again.",
   "sign-in-cancelled":
     "The sign-in did not finish. Sign in again when you are ready, or change the link.",
   "no-access":
     "You are signed in, but this account may not have access to the project. Check the link, or ask the project's owner for access.",
   "folder-exists":
-    "A folder with this name is already in that place, and Launcher never writes into a folder that exists. Choose another place.",
+    "A folder with this name is already in that place, and Launchpad never writes into a folder that exists. Choose another place.",
   "no-permission":
-    "Launcher is not allowed to write in that place. Choose another place, such as your Documents folder.",
+    "Launchpad is not allowed to write in that place. Choose another place, such as your Documents folder.",
   "disk-full":
     "There is not enough space on the disk. Free some space, or choose a place on another drive.",
   cancelled:

@@ -101,7 +101,7 @@ test("Help opens in place beside each setting, even on a closed section, and cha
     // Closed section, by keyboard: Enter opens, Space closes, nothing submits.
     const startup = section(page, "Startup and storage");
     const startupNote = page.getByText(
-      "Start with Windows opens Launcher when you sign in.",
+      "Start with Windows opens Launchpad when you sign in.",
     );
     await help(page, "Startup and storage").focus();
     await page.keyboard.press("Enter");
@@ -117,7 +117,7 @@ test("Help opens in place beside each setting, even on a closed section, and cha
     await section(page, "Tools and registry connection").click();
     await help(page, "Connected registry").click();
     await expect(
-      page.getByText("Launcher reads it and never changes it."),
+      page.getByText("Launchpad reads it and never changes it."),
     ).toBeVisible();
     await expect(
       page.getByLabel("Connected registry", { exact: true }),

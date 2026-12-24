@@ -2,7 +2,7 @@ import { spawn, execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-// The one place Launcher runs Git. Git is started directly with an argument
+// The one place Launchpad runs Git. Git is started directly with an argument
 // array (never a shell), cannot prompt in a terminal, and is stopped with its
 // child processes when the caller cancels.
 
@@ -15,7 +15,7 @@ export function gitCandidates(
   const search = (env.PATH ?? env.Path ?? "")
     .split(platform === "win32" ? ";" : path.delimiter)
     .filter(Boolean);
-  // An installer's PATH change does not reach a running Launcher, but its
+  // An installer's PATH change does not reach a running Launchpad, but its
   // install folder does, so Check again finds a new install without a restart.
   const installs = [env.ProgramFiles, env["ProgramFiles(x86)"]]
     .filter(Boolean)
@@ -46,7 +46,7 @@ export interface GitRun {
   code: number | null;
   stdout: string;
   stderr: string;
-  /** Why Launcher ended the run, if it did. */
+  /** Why Launchpad ended the run, if it did. */
   stopped: "" | "cancelled" | "timeout";
 }
 const limit = 64 * 1024;

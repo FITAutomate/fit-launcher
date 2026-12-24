@@ -33,7 +33,7 @@ test("wizard, discovery, card CRUD and snapped layout survive rename, refresh an
     let page = await app.firstWindow();
     page.on("dialog", (d) => d.accept());
     await expect(
-      page.getByRole("heading", { name: "Welcome to FIT Launcher" }),
+      page.getByRole("heading", { name: "Welcome to Launchpad" }),
     ).toBeVisible();
     await choose(app, root);
     await page
@@ -248,7 +248,7 @@ test("window Close hides, same-profile second launch restores and Quit preserves
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole("heading", { name: "FIT Launcher", exact: true }),
+      page.getByRole("heading", { name: "Launchpad", exact: true }),
     ).toBeVisible();
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].close(),

@@ -107,7 +107,7 @@ function App() {
   if (!state)
     return (
       <main className="loading">
-        <h1>FIT Launcher</h1>
+        <h1>Launchpad</h1>
         <p>{failure || "Opening your workspace…"}</p>
       </main>
     );
@@ -177,7 +177,7 @@ function App() {
           <i className="status-dot good" />
           Workspace saved locally
         </span>
-        <span>Closing this window keeps Launcher in the tray</span>
+        <span>Closing this window keeps Launchpad in the tray</span>
         <span>Windows · {state.version}</span>
       </footer>
       {settings && (

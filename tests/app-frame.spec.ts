@@ -170,7 +170,7 @@ test("the header holds every page and tool at the smallest size and wide, each o
     expect(await fits(page)).toEqual([]);
     await page.screenshot({ path: "test-results/app-frame-1600.png" });
     await expect(page.locator(".app-footer")).toContainText(
-      "Closing this window keeps Launcher in the tray",
+      "Closing this window keeps Launchpad in the tray",
     );
     await expect(page.locator(".app-footer")).toContainText(
       `Windows · ${version}`,
