@@ -1,4 +1,5 @@
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'process-identity.ps1')
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 # No WMI process query: Win32_Process can take a minute on a busy workstation.
 # The system process list gives every name and create time without opening a
@@ -75,17 +76,15 @@ try { Add-Type -TypeDefinition $native } catch { $scan=$false }
 $names=@{};$created=@{}
 if($scan){try{foreach($r in [LauncherScan]::Processes()){
  $names[$r.Id]=if($r.Id -eq 0){'System Idle Process'}else{[IO.Path]::GetFileNameWithoutExtension($r.Image)}
- # FILETIME has 100 ns ticks; cut to whole microseconds so the text is the one WMI's CreationDate gave.
- $created[$r.Id]=if($r.CreateTime -gt 0){$t=[DateTime]::FromFileTimeUtc($r.CreateTime);$t.AddTicks(-($t.Ticks % 10)).ToString('o')}else{''}
+ $created[$r.Id]=ConvertTo-CreatedText $r.CreateTime
 }}catch{$scan=$false;$names=@{};$created=@{}}}
 if(-not $scan){foreach($p in [Diagnostics.Process]::GetProcesses()){$names[[int]$p.Id]=$p.ProcessName}}
 $commands=@{}
 $services=@{};foreach($s in @(Get-CimInstance Win32_Service -Property ProcessId,Name,DisplayName -ErrorAction SilentlyContinue)){if($s.ProcessId -gt 0){$services[[int]$s.ProcessId]=@($services[[int]$s.ProcessId])+"$($s.DisplayName) ($($s.Name))"}}
-$protected=@('system','idle','svchost','services','lsass','csrss','wininit','winlogon','smss','dwm','fontdrvhost','explorer','searchindexer','spoolsv','msmpeng','wudfhost','audiodg','taskhostw','sihost','ctfmon','runtimebroker','registry','secure system','memory compression')
 $rows=@(foreach($c in @(Get-NetTCPConnection -State Listen)){
  $id=[int]$c.OwningProcess
  $name=if($names.ContainsKey($id)){$names[$id]}else{'unknown'}
  if($scan -and -not $commands.ContainsKey($id)){$commands[$id]=[LauncherScan]::CommandLine($id)}
- [pscustomobject]@{port=[int]$c.LocalPort;address=[string]$c.LocalAddress;pid=$id;name=$name;command=[string]$commands[$id];created=[string]$created[$id];service=($services[$id] -join ', ');protected=($id -le 4 -or $protected -contains $name.ToLower())}
+ [pscustomobject]@{port=[int]$c.LocalPort;address=[string]$c.LocalAddress;pid=$id;name=$name;command=[string]$commands[$id];created=[string]$created[$id];service=($services[$id] -join ', ');protected=($id -le 4 -or $ProtectedNames -contains $name.ToLower())}
 })
 ConvertTo-Json -InputObject $rows -Depth 5 -Compress

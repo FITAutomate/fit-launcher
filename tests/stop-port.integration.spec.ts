@@ -91,7 +91,34 @@ test("UI Stop reaches production helper; stale/reused owner and protected identi
         "-LauncherPid",
         String(observed.pid),
       ]),
-    ).rejects.toThrow("Protected");
+    ).resolves.toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Protected"),
+    });
+    expect(original.child.exitCode).toBeNull();
+    // A created one microsecond off is a different process to the script.
+    const wrong = observed.created.replace(
+      /(\d)0Z$/,
+      (_, d) => ((Number(d) + 1) % 10) + "0Z",
+    );
+    expect(wrong).not.toBe(observed.created);
+    await expect(
+      windowsHelper(path.resolve("resources"), "stop-port.ps1", [
+        "-Port",
+        String(observed.port),
+        "-Address",
+        observed.address,
+        "-Owner",
+        String(observed.pid),
+        "-Created",
+        wrong,
+        "-LauncherPid",
+        String(process.pid),
+      ]),
+    ).resolves.toMatchObject({
+      ok: false,
+      message: expect.stringContaining("identity changed"),
+    });
     expect(original.child.exitCode).toBeNull();
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = async () => ({

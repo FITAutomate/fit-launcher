@@ -163,6 +163,23 @@ export function scanFailure(e: unknown) {
     ? `Windows took longer than ${HELPER_TIMEOUT_MS / 1000} seconds to list the ports in use, so Launcher stopped waiting. The registry shows without live state.`
     : "Launcher could not read the ports in use from Windows. The registry shows without live state. Details are in the app log.";
 }
+/**
+ * A Stop fault in plain words for the page; the raw error goes to the app log.
+ * "list" is the scan before the confirm box, when nothing has been stopped.
+ * After the stop helper times out it may already have ended the process, so
+ * that text does not say that nothing was stopped.
+ */
+export function stopFailure(e: unknown, step: "list" | "stop") {
+  const timedOut = (e as { timedOut?: boolean } | null)?.timedOut;
+  const limit = `Windows took longer than ${HELPER_TIMEOUT_MS / 1000} seconds`;
+  if (step === "list")
+    return timedOut
+      ? `${limit} to list the ports in use, so nothing was stopped. Inspect again.`
+      : "Launcher could not read the ports in use from Windows, so nothing was stopped. Details are in the app log.";
+  return timedOut
+    ? `${limit} to stop the process, so Launcher stopped waiting. The process may or may not have stopped; the list shows what is running now.`
+    : "Windows could not stop the process. Details are in the app log.";
+}
 export async function portModel(
   scan: Scan,
   local: Registry,
