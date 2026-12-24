@@ -324,6 +324,40 @@ test("a new group typed in Edit starts first, also after a restart; an existing 
   }
 });
 
+test("an existing group typed in Edit in another case joins that group with no new header, also after a restart", async () => {
+  const dir = await profile("edit-group-case");
+  let { app, page } = await open(dir);
+  try {
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await editGroup(page, "c", "alpha");
+    await expect.poll(() => groupOf(page, "c")).toBe("Alpha");
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await expect(header(page, "alpha")).toHaveCount(0);
+    // Restart once the workspace file holds the joined group.
+    await expect
+      .poll(async () => {
+        const saved = JSON.parse(
+          await fs.readFile(path.join(dir, "workspace.json"), "utf8"),
+        );
+        return saved.launches.find((card: Card) => card.id === "c").group;
+      })
+      .toBe("Alpha");
+    ({ app, page } = await restart(app, dir));
+    expect(await groupOf(page, "c")).toBe("Alpha");
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await expect(header(page, "alpha")).toHaveCount(0);
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("six cards in one group show no header and pack as before", async () => {
   const cards = Array.from({ length: 6 }, (_, i) => ({
     id: `card-${i}`,

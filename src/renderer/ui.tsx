@@ -2,6 +2,7 @@ import React from "react";
 import type { AppState, Workspace, Launch, Discovery } from "../shared/schema";
 import { folderTitle, shortcutTitle } from "../shared/shortcut-title";
 import { launchFor } from "../shared/root-cards";
+import { typedGroup } from "../shared/launch-groups";
 
 /**
  * Closes the open popover the used control is in (the Add menu, More), before
@@ -185,7 +186,11 @@ export function ShortcutEditor({
       const item = launchFor(state.workspace.roots, folder, {
         id: entry?.id || crypto.randomUUID(),
         label: label.trim(),
-        group: group.trim() || "My projects",
+        group: typedGroup(
+          state.workspace.launches,
+          group.trim() || "My projects",
+          entry?.id,
+        ),
         ...(alias ? { shellName: alias } : {}),
         ...(github ? { githubUrl: github } : {}),
       });
