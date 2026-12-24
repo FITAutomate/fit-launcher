@@ -47,6 +47,11 @@ import {
   type Tracked,
   type WindowEvent,
 } from "./window-state";
+// A stored and matched Windows identity, so it must not follow productName.
+// It names the Start with Windows Run value that earlier versions wrote (the
+// login item calls below pass no name, so Windows uses this id) and it groups
+// taskbar pins. Set before anything reads login items or makes a window.
+app.setAppUserModelId("electron.app.FIT Launcher");
 const dataDir = dataLocation(process.execPath, process.argv, app.isPackaged);
 app.setPath("userData", path.join(dataDir, "session"));
 app.setAppLogsPath(path.join(dataDir, "logs"));
@@ -186,7 +191,7 @@ else {
       win = new BrowserWindow({
         ...placed.bounds,
         show: false,
-        title: "FIT Launcher",
+        title: "Launchpad",
         backgroundColor: backgroundColor(),
         webPreferences: {
           preload: path.join(__dirname, "preload.cjs"),
@@ -251,30 +256,23 @@ else {
           win.hide();
         }
       });
-      const size = 32,
-        buffer = Buffer.alloc(size * size * 4);
-      for (let y = 0; y < size; y++)
-        for (let x = 0; x < size; x++) {
-          const i = (y * size + x) * 4;
-          const mark =
-            (x > 7 && x < 13 && y > 7 && y < 25) ||
-            (y > 7 && y < 12 && x > 7 && x < 25) ||
-            (y > 15 && y < 19 && x > 7 && x < 21);
-          buffer[i] = mark ? 205 : 32;
-          buffer[i + 1] = mark ? 186 : 23;
-          buffer[i + 2] = mark ? 111 : 16;
-          buffer[i + 3] = 255;
-        }
-      const icon = nativeImage.createFromBitmap(buffer, {
-        width: size,
-        height: size,
-      });
+      // resources/icon.ico, copied beside main.cjs by scripts/build.mjs. One
+      // ICO holds every size, so Windows picks the window and tray size.
+      const icon = nativeImage.createFromPath(path.join(__dirname, "icon.ico"));
+      if (icon.isEmpty()) {
+        dialog.showErrorBox(
+          "Launchpad cannot start",
+          "The app icon is missing from this build.",
+        );
+        app.exit(1);
+        return;
+      }
       win.setIcon(icon);
       tray = new Tray(icon);
-      tray.setToolTip("FIT Launcher");
+      tray.setToolTip("Launchpad");
       tray.setContextMenu(
         Menu.buildFromTemplate([
-          { label: "Open FIT Launcher", click: () => win.show() },
+          { label: "Open Launchpad", click: () => win.show() },
           { label: "Quit", click: () => app.quit() },
         ]),
       );
@@ -493,9 +491,7 @@ else {
             if (op === "exportConfig") {
               const chosen = await dialog.showSaveDialog(win, {
                 defaultPath: "fit-launcher-profile.json",
-                filters: [
-                  { name: "FIT Launcher profile", extensions: ["json"] },
-                ],
+                filters: [{ name: "Launchpad profile", extensions: ["json"] }],
               });
               if (chosen.canceled || !chosen.filePath) return false;
               await fs.writeFile(
@@ -509,9 +505,7 @@ else {
               pendingImport = undefined;
               const chosen = await dialog.showOpenDialog(win, {
                 properties: ["openFile"],
-                filters: [
-                  { name: "FIT Launcher profile", extensions: ["json"] },
-                ],
+                filters: [{ name: "Launchpad profile", extensions: ["json"] }],
               });
               if (chosen.canceled) return null;
               const input = JSON.parse(
@@ -588,13 +582,13 @@ else {
       await win.loadFile(path.join(__dirname, "renderer", "index.html"));
     })
     .catch((e) => {
-      dialog.showErrorBox("FIT Launcher", String(e));
+      dialog.showErrorBox("Launchpad", String(e));
       app.exit(1);
     });
   app.on("before-quit", (e) => {
     quitting = true;
     // Quitting during a download stops Git and removes the unfinished folder
-    // before Launcher exits.
+    // before Launchpad exits.
     const stopping = guide.cancel();
     if (stopping) {
       e.preventDefault();

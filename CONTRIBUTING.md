@@ -1,6 +1,6 @@
 # Contributing
 
-FIT Launcher is a small Windows utility for quick tasks across local projects. Keep the app useful without an organization's registry, credentials or directory layout.
+Launchpad is a small Windows utility for quick tasks across local projects. Keep the app useful without an organization's registry, credentials or directory layout.
 
 ## Develop on Windows x64
 
@@ -22,6 +22,8 @@ npm run test:portable
 npm run audit:release
 npm run format:check
 ```
+
+The app icon `resources/icon.ico` is generated from `resources/identity/app-icon.svg` and committed. After a change to the SVG, run `npx playwright install chromium` once, then `node scripts/generate-icons.mjs`, and commit the new ICO. The header marks are the SVGs in `resources/identity/` themselves.
 
 Electron integration tests create isolated data directories and disposable listeners. Stop tests terminate only processes they created. Packaged tests use the runnable ZIP with a restricted PATH. A Windows desktop session and inbox Windows PowerShell/CIM/TCP cmdlets are required. No Playwright browser installation is needed for Electron tests.
 

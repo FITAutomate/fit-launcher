@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="o1-bg" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <radialGradient id="o1-glow" cx="50%" cy="68%" r="48%">
+      <stop offset="0%" stop-color="#007CE8" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#007CE8" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#007CE8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="o1-fireglow" cx="50%" cy="76%" r="28%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="o1-blue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3396EE"/>
+      <stop offset="100%" stop-color="#0067C7"/>
+    </linearGradient>
+    <linearGradient id="o1-flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="35%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="o1-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6FB5F4" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#334155" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#007CE8" stop-opacity="0.3"/>
+    </linearGradient>
+    <clipPath id="o1-clip">
+      <rect x="16" y="16" width="480" height="480" rx="108"/>
+    </clipPath>
+  </defs>
+
+  <!-- Tile -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#o1-bg)"/>
+  <g clip-path="url(#o1-clip)">
+    <rect x="16" y="16" width="480" height="480" fill="url(#o1-glow)"/>
+    <rect x="16" y="16" width="480" height="480" fill="url(#o1-fireglow)"/>
+
+    <!-- Subtle orbital horizon arcs -->
+    <circle cx="256" cy="490" r="240" fill="none" stroke="#3396EE" stroke-opacity="0.14" stroke-width="2"/>
+    <circle cx="256" cy="490" r="336" fill="none" stroke="#3396EE" stroke-opacity="0.09" stroke-width="2"/>
+    <!-- Subtle telemetry ticks -->
+    <line x1="92" y1="398" x2="420" y2="398" stroke="#334155" stroke-opacity="0.55" stroke-width="2"/>
+  </g>
+  <rect x="18" y="18" width="476" height="476" rx="106" fill="none" stroke="url(#o1-rim)" stroke-width="4"/>
+
+  <!-- Dual-rail Launchpad Gantry (left & right architectural brackets, clear liftoff gap below wings) -->
+  <path d="M 104 412 L 194 412 L 194 388 L 146 388 L 158 346 L 134 346 L 114 388 L 104 388 Z" fill="#007CE8" fill-opacity="0.9"/>
+  <path d="M 408 412 L 318 412 L 318 388 L 366 388 L 354 346 L 378 346 L 398 388 L 408 388 Z" fill="#007CE8" fill-opacity="0.9"/>
+  <!-- Gantry highlight caps -->
+  <rect x="104" y="388" width="90" height="6" rx="3" fill="#6FB5F4" fill-opacity="0.9"/>
+  <rect x="318" y="388" width="90" height="6" rx="3" fill="#6FB5F4" fill-opacity="0.9"/>
+
+  <!-- Blastoff Ignition Plume (nested geometric chevron firing through pad channel) -->
+  <path d="M 224 322 L 288 322 L 256 448 Z" fill="url(#o1-flame)"/>
+  <path d="M 238 322 L 274 322 L 256 402 Z" fill="#FEF3C7"/>
+  <!-- Exhaust pressure ticks left/right of nozzle -->
+  <path d="M 176 428 L 210 428" stroke="#F59E0B" stroke-width="8" stroke-linecap="round" opacity="0.82"/>
+  <path d="M 302 428 L 336 428" stroke="#F59E0B" stroke-width="8" stroke-linecap="round" opacity="0.82"/>
+
+  <!-- Swept Split-Wing Boosters (lifted cleanly above gantry for clear altitude separation) -->
+  <path d="M 192 188 L 122 290 C 118 296 122 304 130 304 L 180 292 L 192 260 Z" fill="url(#o1-blue)"/>
+  <path d="M 320 188 L 390 290 C 394 296 390 304 382 304 L 332 292 L 320 260 Z" fill="url(#o1-blue)"/>
+
+  <!-- Main Delta Fuselage (two-facet architectural bevel) -->
+  <!-- Left bright facet -->
+  <path d="M 256 68 L 204 190 L 210 306 L 256 306 Z" fill="#F8FAFC"/>
+  <!-- Right cool slate facet -->
+  <path d="M 256 68 L 308 190 L 302 306 L 256 306 Z" fill="#CBD5E1"/>
+  <!-- Nozzle collar -->
+  <path d="M 218 306 L 294 306 L 284 322 L 228 322 Z" fill="#334155"/>
+
+  <!-- Precision Cockpit Telemetry Aperture -->
+  <path d="M 256 144 L 274 176 L 256 208 L 238 176 Z" fill="#0F172A" stroke="#007CE8" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M 256 158 L 264 176 L 256 194 L 248 176 Z" fill="#3396EE"/>
+</svg>

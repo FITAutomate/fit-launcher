@@ -1,6 +1,6 @@
 {
   "name": "fit-launcher",
-  "productName": "FIT Launcher",
+  "productName": "Launchpad",
   "version": "0.1.0-preview.7",
   "description": "A portable Windows home for quick repository tasks",
   "main": "dist/main.cjs",

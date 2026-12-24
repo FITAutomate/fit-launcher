@@ -54,14 +54,14 @@ const check = async (root, initial = false) => {
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole("heading", { name: "FIT Launcher", exact: true }),
+      page.getByRole("heading", { name: "Launchpad", exact: true }),
     ).toBeVisible();
     const data = await page.evaluate(() => window.launcher.state());
     if (data.dataDir !== path.join(root, "data"))
       throw Error("Data is tied to the working directory");
     if (initial) {
       await expect(
-        page.getByRole("heading", { name: "Welcome to FIT Launcher" }),
+        page.getByRole("heading", { name: "Welcome to Launchpad" }),
       ).toBeVisible();
       if (
         data.workspace.roots.length ||
@@ -85,6 +85,15 @@ const check = async (root, initial = false) => {
     }
     const ports = await page.evaluate(() => window.launcher.ports());
     if (!ports.listeners.length) throw Error("Packaged helper failed");
+    // The window and the tray load this icon from the ASAR.
+    const icon = await app.evaluate(({ app, nativeImage }) => {
+      const image = nativeImage.createFromPath(
+        app.getAppPath() + "\\dist\\icon.ico",
+      );
+      return { empty: image.isEmpty(), ...image.getSize() };
+    });
+    if (icon.empty || icon.width < 16)
+      throw Error("Packaged app icon is empty: " + JSON.stringify(icon));
     return await page.evaluate(() => window.launcher.state());
   } finally {
     // Positive control: the query must find the running app before Quit.

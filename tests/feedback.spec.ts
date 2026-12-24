@@ -55,7 +55,7 @@ test("feedback UI uses the validated main bridge, preserves failed input and ope
     expect(url.searchParams.get("title")).toBe("[Idea] " + details);
     expect(url.searchParams.get("body")).toContain("**Where were you:** Ports");
     expect(url.searchParams.get("body")).toContain("**Impact:** minor");
-    expect(url.searchParams.get("body")).toContain(`FIT Launcher: ${version}`);
+    expect(url.searchParams.get("body")).toContain(`Launchpad: ${version}`);
     expect(url.searchParams.get("body")).not.toContain(dir);
     expect(url.searchParams.get("body")).not.toContain("workspace.json");
     await page

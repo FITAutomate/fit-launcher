@@ -83,8 +83,8 @@ function Appearance({
       </label>
       <Help topic="Appearance">
         <p>
-          Choose System, Light or Dark. System follows Windows while Launcher is
-          open. Your choice is saved at once, also if you close Settings with
+          Choose System, Light or Dark. System follows Windows while Launchpad
+          is open. Your choice is saved at once, also if you close Settings with
           Cancel.
         </p>
       </Help>
@@ -175,7 +175,7 @@ export default function Settings({
   }
   return (
     <Modal
-      title={wizard ? "Welcome to FIT Launcher" : "Settings"}
+      title={wizard ? "Welcome to Launchpad" : "Settings"}
       onClose={onClose}
     >
       <form onSubmit={submit}>
@@ -194,9 +194,9 @@ export default function Settings({
           <h3>Directories to scan</h3>
           <Help topic="Directories to scan">
             <p>
-              Launcher looks inside these folders for projects and lists them in
-              Discovered. Nothing goes on Launch until you add it. Looking does
-              not run or change anything.
+              Launchpad looks inside these folders for projects and lists them
+              in Discovered. Nothing goes on Launch until you add it. Looking
+              does not run or change anything.
             </p>
           </Help>
         </div>
@@ -280,7 +280,7 @@ export default function Settings({
             <Help topic="Editor executable">
               <p>
                 The program that opens when you press Editor on a card. If
-                Launcher found VS Code, you can leave this empty.
+                Launchpad found VS Code, you can leave this empty.
               </p>
             </Help>
           </div>
@@ -307,8 +307,8 @@ export default function Settings({
             <Help topic="Connected registry">
               <p>
                 A file that lists which app uses which port, usually one your
-                team shares. Launcher reads it and never changes it. Most people
-                leave this empty.
+                team shares. Launchpad reads it and never changes it. Most
+                people leave this empty.
               </p>
             </Help>
           </div>
@@ -380,7 +380,7 @@ export default function Settings({
               help={
                 <p>
                   If you have a PowerShell file with functions that jump to
-                  folders, Launcher can make a card for each one. It reads the
+                  folders, Launchpad can make a card for each one. It reads the
                   file. It does not run it or change it. The cards are added
                   when you save settings.
                 </p>
@@ -458,8 +458,8 @@ export default function Settings({
                 <p>
                   Export saves your directories, cards, layout and port list in
                   one file. Use it to move to another computer. Import replaces
-                  what you have now, and Launcher makes a backup first. The file
-                  contains your folder paths, so share it with care.
+                  what you have now, and Launchpad makes a backup first. The
+                  file contains your folder paths, so share it with care.
                 </p>
               }
             >
@@ -510,9 +510,10 @@ export default function Settings({
               help={
                 <p>
                   Lets you type a card's shortcut name in PowerShell to go to
-                  its folder. Launcher writes the commands to a file. You add
-                  one line to your PowerShell profile yourself, because Launcher
-                  never edits it. If you do not use PowerShell, leave this off.
+                  its folder. Launchpad writes the commands to a file. You add
+                  one line to your PowerShell profile yourself, because
+                  Launchpad never edits it. If you do not use PowerShell, leave
+                  this off.
                 </p>
               }
             >
@@ -542,11 +543,11 @@ export default function Settings({
               title="Startup and storage"
               help={
                 <p>
-                  Start with Windows opens Launcher when you sign in. It changes
-                  right away, without Save settings. If you moved the Launcher
-                  folder and it no longer starts, use Repair startup target. The
-                  folder shown here holds your cards and settings. Keep it when
-                  you update Launcher.
+                  Start with Windows opens Launchpad when you sign in. It
+                  changes right away, without Save settings. If you moved the
+                  Launchpad folder and it no longer starts, use Repair startup
+                  target. The folder shown here holds your cards and settings.
+                  Keep it when you update Launchpad.
                 </p>
               }
             >

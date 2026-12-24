@@ -88,7 +88,7 @@ test("the welcome screen shows the same Help for the items it has", () => {
   ]);
   const settings = render(false);
   for (const text of [
-    "Launcher looks inside these folders for projects",
+    "Launchpad looks inside these folders for projects",
     "How many folder levels to look down.",
     "Choose the program that opens your projects",
     "The program that opens when you press Editor on a card.",

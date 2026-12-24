@@ -10,7 +10,7 @@ export function launchProcess(
     const child = spawn(exe, args, {
       cwd,
       shell: false,
-      // Windows children outlive the parent; unref avoids holding Launcher open.
+      // Windows children outlive the parent; unref avoids holding Launchpad open.
       // DETACHED_PROCESS prevents ConsoleHost from running scripts on some hosts.
       detached: false,
       stdio: "ignore",

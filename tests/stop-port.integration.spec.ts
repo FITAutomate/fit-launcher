@@ -34,7 +34,7 @@ test("UI Stop reaches production helper; stale/reused owner and protected identi
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole("heading", { name: "Welcome to FIT Launcher" }),
+      page.getByRole("heading", { name: "Welcome to Launchpad" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Skip for now" }).click();
     await page.evaluate(async (port) => {
@@ -218,7 +218,7 @@ test("owner replacement during confirmation is refused by the production helper"
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole("heading", { name: "Welcome to FIT Launcher" }),
+      page.getByRole("heading", { name: "Welcome to Launchpad" }),
     ).toBeVisible();
     await page.evaluate(async (port) => {
       const state = await window.launcher.state();
@@ -273,7 +273,7 @@ test("expired Stop confirmation leaves the fixture process alive", async () => {
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole("heading", { name: "Welcome to FIT Launcher" }),
+      page.getByRole("heading", { name: "Welcome to Launchpad" }),
     ).toBeVisible();
     await page.evaluate(async (port) => {
       const state = await window.launcher.state();

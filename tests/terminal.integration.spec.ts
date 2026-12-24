@@ -167,7 +167,7 @@ $Host.UI.RawUI.WindowTitle = '${title}'
   }
 });
 
-test("direct PowerShell bootstrap receives a literal cwd and closes while Launcher remains visible", async () => {
+test("direct PowerShell bootstrap receives a literal cwd and closes while Launchpad remains visible", async () => {
   const dir = await fs.mkdtemp(
       path.join(os.tmpdir(), "fit-terminal O'Brien é [x] & $(literal)-"),
     ),
@@ -184,7 +184,7 @@ test("direct PowerShell bootstrap receives a literal cwd and closes while Launch
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole("heading", { name: "FIT Launcher", exact: true }),
+      page.getByRole("heading", { name: "Launchpad", exact: true }),
     ).toBeVisible();
     await launchProcess(
       powershell(),
@@ -218,7 +218,7 @@ test("direct PowerShell bootstrap receives a literal cwd and closes while Launch
         BrowserWindow.getAllWindows()[0].isVisible(),
       ),
     ).toBe(true);
-    console.log("Real terminal cwd verified; Launcher stayed visible.");
+    console.log("Real terminal cwd verified; Launchpad stayed visible.");
   } finally {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });

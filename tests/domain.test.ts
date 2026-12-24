@@ -351,7 +351,7 @@ test("a connected range that cannot be read is named and the other ranges show",
     "Entry 3 (fixture-surface surface) in fixture-ports.yaml is not shown: it has no repo.",
   ]);
   expect(() => readConnected("- a list", "fixture-ports.yaml")).toThrow(
-    "fixture-ports.yaml is not a port registry Launcher can read.",
+    "fixture-ports.yaml is not a port registry Launchpad can read.",
   );
 });
 test("without a scan the model keeps the registry and holds no Windows fact", async () => {

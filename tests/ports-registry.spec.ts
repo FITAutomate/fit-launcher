@@ -122,7 +122,7 @@ test("while Windows is read and after the read fails, the page says so and shows
     await registryOnly();
 
     await expect(summary).toHaveText(
-      "Launcher could not read the ports in use from Windows. The registry shows without live state. Details are in the app log.",
+      "Launchpad could not read the ports in use from Windows. The registry shows without live state. Details are in the app log.",
       { timeout: 40000 },
     );
     await expect(summary).toHaveAttribute("role", "status");

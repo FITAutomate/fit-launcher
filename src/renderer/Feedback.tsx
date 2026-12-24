@@ -45,7 +45,7 @@ export default function Feedback({
     <Modal title="Send feedback" onClose={onClose}>
       <form onSubmit={submit}>
         <p className="muted">
-          Opens a pre-filled issue in the FIT Launcher GitHub repository. Review
+          Opens a pre-filled issue in the Launchpad GitHub repository. Review
           and submit it in your browser using your own GitHub account.
         </p>
         <label>
@@ -115,7 +115,7 @@ export default function Feedback({
           />
         </label>
         <p className="muted">
-          Includes app version {version} and Windows version. Launcher does not
+          Includes app version {version} and Windows version. Launchpad does not
           attach your workspace, paths or logs, or store GitHub sign-in details.
           Feedback is public when you submit it.
         </p>

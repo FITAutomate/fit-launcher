@@ -1,6 +1,8 @@
 import React from "react";
 import { Icon, type IconName } from "./icons";
 import { hidePopover } from "./ui";
+import markLight from "../../resources/identity/header-mark-light.svg";
+import markDark from "../../resources/identity/header-mark-dark.svg";
 
 export const PAGES = ["Launch", "Discovered", "Ports"] as const;
 export type Page = (typeof PAGES)[number];
@@ -77,10 +79,16 @@ export default function Header(props: {
     <header className="app-header">
       <div className="header-row">
         <div className="brand">
+          {/* styles.css shows the mark of the theme in use. */}
           <span className="brand-icon" aria-hidden="true">
-            ⌘
+            <img
+              className="brand-mark brand-mark-light"
+              src={markLight}
+              alt=""
+            />
+            <img className="brand-mark brand-mark-dark" src={markDark} alt="" />
           </span>
-          <h1>FIT Launcher</h1>
+          <h1>Launchpad</h1>
         </div>
         <input
           className="search"
