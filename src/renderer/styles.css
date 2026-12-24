@@ -870,41 +870,18 @@ code {
   border: 1px solid light-dark(#aec2df, #3c5070);
   border-radius: 7px;
 }
-.range {
-  margin-top: 25px;
+.ports-page .page-intro {
+  flex-wrap: wrap;
 }
-.range .section-title {
-  margin-bottom: 4px;
-}
-.range p {
-  font-size: 11px;
-  margin-bottom: 9px;
-}
-.port-cells {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
-  gap: 4px;
-}
-.port-cells button {
-  padding: 6px 3px;
-  font-size: 10px;
-  color: light-dark(#536682, #7486a5);
-  background: light-dark(#f1f5fb, #111e2e);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-}
-.port-cells .cell-mark {
-  min-height: 1.3em;
-  font-size: 13px;
+.ports-page .page-intro .ports-summary {
+  color: light-dark(#27364e, #dde6f5);
   font-weight: 600;
 }
 .port-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
-  margin: 18px 0 0;
+  margin: -12px 0 20px;
   padding: 0;
   list-style: none;
   font-size: 11px;
@@ -919,55 +896,170 @@ code {
   place-items: center;
   width: 18px;
   height: 18px;
-  border: 1px solid light-dark(#bbcbe0, #3b4b65);
+  border: 1px solid;
   border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
+}
+/* The colour of each port state, shared by the legend, the chips and the tray. */
+.port-state {
   color: light-dark(#536682, #7486a5);
+  border-color: light-dark(#bbcbe0, #3b4b65);
   background: light-dark(#f1f5fb, #111e2e);
 }
-.range-counts {
-  color: light-dark(#425a80, #9eb0cf);
-}
-.port-cells .dead-path,
-.port-legend .dead-path {
+.port-state.dead-path {
   color: light-dark(#97283e, #ffc0c0);
   border-color: light-dark(#cd94a1, #825160);
   background: light-dark(#ffe9ec, #472a34);
 }
-.port-cells .wrong-process,
-.port-legend .wrong-process {
+.port-state.wrong-process {
   color: light-dark(#7f501a, #f0be82);
   border-color: light-dark(#b8364f, #d9677c);
   background: light-dark(#fff4df, #352d29);
 }
-.port-cells .listening,
-.port-legend .listening {
+.port-state.listening {
   color: light-dark(#146546, #76e0bf);
   border-color: light-dark(#8bbca6, #306451);
   background: light-dark(#e0f3eb, #1d3c36);
 }
-.port-cells .reserved-down,
-.port-legend .reserved-down {
+.port-state.reserved-down {
   border-style: dashed;
   border-color: light-dark(#8a9bb5, #5b6d8c);
 }
-.port-cells .assigned-down,
-.port-legend .assigned-down {
+.port-state.assigned-down {
   color: light-dark(#243f84, #eef1ff);
   border-color: light-dark(#435bc7, #6d81ed);
 }
-.port-cells .unregistered,
-.port-legend .unregistered {
+.port-state.unregistered {
   color: light-dark(#7f501a, #f0be82);
   border-color: light-dark(#c5a16d, #70583b);
   background: light-dark(#fff4df, #352d29);
 }
-.port-cells .service,
-.port-legend .service {
+.port-state.service {
   color: light-dark(#5d6573, #a3abb8);
   border-color: light-dark(#b9bfc9, #4a505c);
   background: light-dark(#e6e8ec, #23272e);
+}
+.ports-ranges {
+  container-type: inline-size;
+  margin-top: 20px;
+}
+.ports-range {
+  border-top: 1px solid light-dark(#d4deed, #2d3d54);
+  padding: 10px 0 12px;
+}
+.ports-range > h4 {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.ports-range-head button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+  font-size: 13px;
+}
+.ports-range-head button:hover {
+  background: light-dark(#eef3fa, #1d2a3f);
+}
+.ports-fold {
+  width: 1ch;
+  color: light-dark(#536682, #7486a5);
+}
+.ports-range-name {
+  flex: 1 1 10ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.ports-range-span {
+  padding: 1px 6px;
+  border: 1px solid light-dark(#bbcbe0, #3b4b65);
+  background: light-dark(#e5edf8, #29374d);
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 400;
+  color: light-dark(#425a80, #9eb0cf);
+  white-space: nowrap;
+}
+.ports-range-counts,
+.ports-range-registry {
+  font-size: 11px;
+  font-weight: 400;
+  color: light-dark(#52627a, #99a9c3);
+  white-space: nowrap;
+}
+.ports-range-registry {
+  margin-left: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 519px) {
+  .ports-range-registry {
+    display: none;
+  }
+}
+.ports-range-head + div {
+  padding-left: 6px;
+}
+.ports-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ports-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid;
+  border-radius: 5px;
+  font-size: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.ports-chip .cell-mark {
+  font-weight: 600;
+}
+.ports-chip-name {
+  opacity: 0.85;
+}
+.ports-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 18px);
+  gap: 2px;
+  margin-top: 8px;
+}
+.ports-cell {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+:is(.ports-chip, .ports-cell)[aria-pressed="true"] {
+  outline: 2px solid light-dark(#385bc1, #92b4ff);
+  outline-offset: 1px;
+}
+.ports-quiet,
+.ports-tray-cut {
+  margin-top: 6px;
+  font-size: 11px;
+  color: light-dark(#52627a, #99a9c3);
 }
 .listener-section {
   margin-top: 22px;

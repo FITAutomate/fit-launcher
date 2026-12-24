@@ -18,7 +18,11 @@ export function reconcile(
   const assignments: PortAssignment[] = [];
   for (const source of sources) {
     for (const [name, range] of Object.entries(source.registry.ranges))
-      ranges[source.origin + " / " + name] = range;
+      ranges[source.origin + " / " + name] = {
+        ...range,
+        origin: source.origin,
+        name,
+      };
     for (const row of source.registry.assignments) {
       const owners = listeners.filter((x) => x.port === row.default_port);
       assignments.push({

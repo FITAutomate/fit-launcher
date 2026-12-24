@@ -1,4 +1,9 @@
-import type { Listener, PortAssignment, PortSnapshot } from "../shared/schema";
+import type {
+  Listener,
+  PortAssignment,
+  PortRange,
+  PortSnapshot,
+} from "../shared/schema";
 
 // Listed in first-match order: the earliest state that applies wins.
 export const portStates = {
@@ -35,6 +40,8 @@ export function portState(
 export interface PortCell {
   port: number;
   state: PortState;
+  /** The distinct names of the apps assigned to the port. */
+  apps: string[];
   label: string;
 }
 
@@ -57,11 +64,10 @@ export function portCells(snapshot: PortSnapshot) {
           )
         ]
       : portState(undefined, listener, system);
+    const apps = [...new Set(assigned.map((x) => x.repo))];
     const parts = [
       "Port " + port,
-      assigned.length
-        ? [...new Set(assigned.map((x) => x.repo))].join(", ")
-        : "Unassigned",
+      apps.length ? apps.join(", ") : "Unassigned",
       portStates[state].label,
     ];
     if (state === "listening" || state === "wrong-process")
@@ -70,21 +76,67 @@ export function portCells(snapshot: PortSnapshot) {
           owners.map((x) => `${x.name || "Unknown process"} PID ${x.pid}`),
         ),
       );
-    return { port, state, label: parts.join(" · ") };
+    return { port, state, apps, label: parts.join(" · ") };
   };
+}
+
+// Display order of the chips, most urgent to look at first. This is not the
+// first-match order of the state rules; that is the order of portStates.
+export const chipOrder: PortState[] = [
+  "listening",
+  "wrong-process",
+  "dead-path",
+  "unregistered",
+  "service",
+  "assigned-down",
+  "reserved-down",
+];
+/** The states a folded range shows: live or needing a look. */
+export const foldedStates = chipOrder.slice(0, 4);
+/** The states the page summary counts as "to look at". */
+export const lookStates: PortState[] = [
+  "wrong-process",
+  "dead-path",
+  "unregistered",
+];
+/** The most tray cells one range draws. */
+export const TRAY_LIMIT = 1000;
+
+type Within = (port: number) => boolean;
+const inRange =
+  (range: { start: number; end: number }): Within =>
+  (port) =>
+    port >= range.start && port <= range.end;
+
+// The only ports that can be in any state but Free, so nothing walks a range.
+function inUse(snapshot: PortSnapshot, within: Within) {
+  return [
+    ...new Set([
+      ...snapshot.assignments.map((x) => x.default_port),
+      ...snapshot.listeners.map((x) => x.port),
+    ]),
+  ]
+    .filter(within)
+    .sort((a, b) => a - b);
+}
+
+// Live: an assigned port that something listens on.
+function liveSet(snapshot: PortSnapshot) {
+  const known = new Set(snapshot.assignments.map((x) => x.default_port));
+  return new Set(
+    snapshot.listeners.map((x) => x.port).filter((p) => known.has(p)),
+  );
 }
 
 export function rangeCounts(
   range: { start: number; end: number },
   snapshot: PortSnapshot,
 ) {
-  const within = (port: number) => port >= range.start && port <= range.end;
+  const within = inRange(range);
   const known = new Set(
       snapshot.assignments.map((x) => x.default_port).filter(within),
     ),
-    live = new Set(
-      snapshot.listeners.map((x) => x.port).filter((p) => known.has(p)),
-    ),
+    live = [...liveSet(snapshot)].filter(within),
     unassigned = new Set(
       snapshot.listeners
         .map((x) => x.port)
@@ -92,14 +144,78 @@ export function rangeCounts(
     );
   return {
     known: known.size,
-    live: live.size,
+    live: live.length,
     free: range.end - range.start + 1 - known.size - unassigned.size,
   };
 }
 
+export function sortChips(cells: PortCell[]) {
+  return [...cells].sort(
+    (a, b) =>
+      chipOrder.indexOf(a.state) - chipOrder.indexOf(b.state) ||
+      a.port - b.port,
+  );
+}
+
+/** The chips of a range: its live and notable ports, or every port in use when open. */
+export function rangeChips(
+  range: { start: number; end: number },
+  snapshot: PortSnapshot,
+  cellFor: (port: number) => PortCell,
+  open: boolean,
+) {
+  const shown = open ? chipOrder : foldedStates;
+  return sortChips(
+    inUse(snapshot, inRange(range))
+      .map(cellFor)
+      .filter((cell) => shown.includes(cell.state)),
+  );
+}
+
+/**
+ * The top line of the page. Live follows the range counts; to look at covers
+ * the ports the page shows, which leaves out unassigned listeners outside
+ * every range.
+ */
+export function pageSummary(
+  snapshot: PortSnapshot,
+  cellFor: (port: number) => PortCell,
+) {
+  const ranges = Object.values(snapshot.ranges).map(inRange),
+    known = new Set(snapshot.assignments.map((x) => x.default_port));
+  const look = inUse(
+    snapshot,
+    (port) => known.has(port) || ranges.some((within) => within(port)),
+  ).filter((port) => lookStates.includes(cellFor(port).state));
+  return { live: liveSet(snapshot).size, look: look.length };
+}
+
+/**
+ * The name of a range for a person: its note when the note reads as a title
+ * (at most 40 characters, one line, no sentence punctuation), else its key
+ * with underscores and dashes as spaces and the first letter upper-cased.
+ */
+export function rangeName(range: Pick<PortRange, "name" | "note">) {
+  const note = range.note?.trim() || "";
+  if (
+    note &&
+    note.length <= 40 &&
+    !/[\r\n]/.test(note) &&
+    !/[.!?;](\s|$)/.test(note)
+  )
+    return note;
+  const key = range.name.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  return key ? key[0].toUpperCase() + key.slice(1) : range.name;
+}
+
+/** The registry a range comes from, as a file name ("Local registry" stays as it is). */
+export function registryLabel(origin: string) {
+  return origin.split(/[\\/]/).filter(Boolean).pop() || origin;
+}
+
 export function outsideRanges(snapshot: PortSnapshot) {
-  const ranges = Object.values(snapshot.ranges);
+  const ranges = Object.values(snapshot.ranges).map(inRange);
   return [...new Set(snapshot.assignments.map((x) => x.default_port))]
-    .filter((p) => !ranges.some((r) => p >= r.start && p <= r.end))
+    .filter((p) => !ranges.some((within) => within(p)))
     .sort((a, b) => a - b);
 }

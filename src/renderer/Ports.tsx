@@ -3,14 +3,21 @@ import type {
   Assignment,
   Listener,
   PortAssignment,
+  PortRange,
   PortSnapshot,
 } from "../shared/schema";
 import { Modal, type Common } from "./ui";
 import {
   outsideRanges,
+  pageSummary,
   portCells,
   portStates,
+  rangeChips,
   rangeCounts,
+  rangeName,
+  registryLabel,
+  sortChips,
+  TRAY_LIMIT,
   type PortCell,
 } from "./port-cells";
 
@@ -26,7 +33,10 @@ export default function Ports({
     [lookup, setLookup] = React.useState(""),
     [selected, setSelected] = React.useState<number | null>(null),
     [editing, setEditing] = React.useState<Assignment | undefined>(),
-    [adding, setAdding] = React.useState(false);
+    [adding, setAdding] = React.useState(false),
+    [legendOpen, setLegendOpen] = React.useState(false),
+    [open, setOpen] = React.useState<ReadonlySet<string>>(new Set());
+  const legendId = React.useId();
   const mounted = React.useRef(true),
     running = React.useRef(false);
   const load = React.useCallback(async () => {
@@ -85,6 +95,10 @@ export default function Ports({
   }
   const matches = (text: string) =>
     !query || text.toLowerCase().includes(query.toLowerCase());
+  const inspect = (port: number) => {
+    setSelected(port);
+    setLookup(String(port));
+  };
   const canStop = (owner: Listener) =>
     !!snapshot &&
     !owner.protected &&
@@ -105,14 +119,7 @@ export default function Ports({
           {owner.service ? " · " + owner.service : ""}
         </small>
       </div>
-      <button
-        onClick={() => {
-          setSelected(owner.port);
-          setLookup(String(owner.port));
-        }}
-      >
-        Inspect
-      </button>
+      <button onClick={() => inspect(owner.port)}>Inspect</button>
       {canStop(owner) && (
         <button className="danger" disabled={busy} onClick={() => stop(owner)}>
           Stop…
@@ -128,37 +135,50 @@ export default function Ports({
     snapshot?.listeners.filter((x) => x.port === selected) || [];
   const cellFor = snapshot && portCells(snapshot),
     outside = snapshot ? outsideRanges(snapshot) : [];
-  const cellButton = (cell: PortCell) => (
-    <button
-      title={cell.label}
-      aria-label={cell.label}
-      className={cell.state}
-      key={cell.port}
-      onClick={() => {
-        setSelected(cell.port);
-        setLookup(String(cell.port));
-      }}
-    >
-      <span className="cell-mark" aria-hidden="true">
-        {portStates[cell.state].mark}
-      </span>
-      {cell.port}
-    </button>
-  );
+  const summary = cellFor && pageSummary(snapshot, cellFor);
+  const toggle = (key: string) =>
+    setOpen((was) => {
+      const next = new Set(was);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   return (
     <div className="ports-page">
       <div className="page-intro">
         <div>
           <h2>Ports</h2>
-          <p>Expected assignments alongside what Windows is listening on.</p>
+          <p className="ports-summary">
+            {summary
+              ? `${summary.live} live · ${summary.look} to look at`
+              : "Reading Windows…"}
+          </p>
         </div>
-        <span className="muted">
-          {snapshot
-            ? "Updated " + new Date(snapshot.at).toLocaleTimeString()
-            : "Reading Windows…"}
-        </span>
+        {snapshot && (
+          <span className="muted">
+            Updated {new Date(snapshot.at).toLocaleTimeString()}
+          </span>
+        )}
+        <button
+          aria-expanded={legendOpen}
+          aria-controls={legendId}
+          onClick={() => setLegendOpen(!legendOpen)}
+        >
+          Legend
+        </button>
         <button onClick={() => void load()}>Refresh</button>
       </div>
+      {legendOpen && (
+        <ul className="port-legend" id={legendId} aria-label="Port states">
+          {Object.entries(portStates).map(([state, { mark, label }]) => (
+            <li key={state}>
+              <span className={"cell-mark port-state " + state} aria-hidden>
+                {mark}
+              </span>
+              <span>{label}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -240,65 +260,34 @@ export default function Ports({
             </div>
           )}
           {snapshot && cellFor && (
-            <>
-              {(Object.keys(snapshot.ranges).length > 0 ||
-                outside.length > 0) && (
-                <ul className="port-legend" aria-label="Port states">
-                  {Object.entries(portStates).map(
-                    ([state, { mark, label }]) => (
-                      <li key={state}>
-                        <span
-                          className={"cell-mark " + state}
-                          aria-hidden="true"
-                        >
-                          {mark}
-                        </span>
-                        <span>{label}</span>
-                      </li>
-                    ),
-                  )}
-                </ul>
-              )}
-              {Object.entries(snapshot.ranges).map(([name, range]) => {
-                const counts = rangeCounts(range, snapshot);
-                return (
-                  <div className="range" key={name}>
-                    <div className="section-title">
-                      <h4>{name}</h4>
-                      <small>
-                        {range.start}–{range.end}
-                      </small>
-                    </div>
-                    <p className="range-counts">
-                      {counts.known} known · {counts.live} live · {counts.free}{" "}
-                      free
-                    </p>
-                    <p className="muted">{range.note}</p>
-                    <div className="port-cells">
-                      {Array.from(
-                        { length: Math.min(range.end - range.start + 1, 120) },
-                        (_, i) => cellButton(cellFor(range.start + i)),
-                      )}
-                    </div>
-                    {range.end - range.start >= 120 && (
-                      <small className="muted">
-                        First 120 ports shown. Use lookup for the rest.
-                      </small>
-                    )}
-                  </div>
-                );
-              })}
+            <div className="ports-ranges">
+              {Object.entries(snapshot.ranges).map(([key, range]) => (
+                <RangeBlock
+                  key={key}
+                  range={range}
+                  snapshot={snapshot}
+                  cellFor={cellFor}
+                  open={open.has(key)}
+                  onToggle={() => toggle(key)}
+                  selected={selected}
+                  onSelect={inspect}
+                />
+              ))}
               {outside.length > 0 && (
-                <div className="range">
-                  <div className="section-title">
-                    <h4>Outside declared ranges</h4>
-                  </div>
-                  <div className="port-cells">
-                    {outside.map((port) => cellButton(cellFor(port)))}
-                  </div>
-                </div>
+                <section
+                  className="ports-range"
+                  aria-label="Outside declared ranges"
+                >
+                  <h4>Outside declared ranges</h4>
+                  <Chips
+                    label="Ports in use"
+                    cells={sortChips(outside.map(cellFor))}
+                    selected={selected}
+                    onSelect={inspect}
+                  />
+                </section>
               )}
-            </>
+            </div>
           )}
           <details className="listener-section">
             <summary>
@@ -422,12 +411,7 @@ export default function Ports({
                   {row.note && <p>{row.note}</p>}
                   {row.owners.map(ownerRow)}
                   <div className="card-foot">
-                    <button
-                      onClick={() => {
-                        setSelected(row.default_port);
-                        setLookup(String(row.default_port));
-                      }}
-                    >
+                    <button onClick={() => inspect(row.default_port)}>
                       Inspect
                     </button>
                     {!row.readOnly && (
@@ -474,6 +458,149 @@ export default function Ports({
         />
       )}
     </div>
+  );
+}
+interface Selection {
+  selected: number | null;
+  onSelect: (port: number) => void;
+}
+function RangeBlock({
+  range,
+  snapshot,
+  cellFor,
+  open,
+  onToggle,
+  selected,
+  onSelect,
+}: Selection & {
+  range: PortRange;
+  snapshot: PortSnapshot;
+  cellFor: (port: number) => PortCell;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const bodyId = React.useId(),
+    name = rangeName(range),
+    counts = rangeCounts(range, snapshot),
+    size = range.end - range.start + 1,
+    chips = rangeChips(range, snapshot, cellFor, open),
+    drawn = Math.min(size, TRAY_LIMIT);
+  // The name hides the key and the note it was not made from; keep them on hover.
+  const hint = [
+    range.name !== name && range.name,
+    range.note?.trim() !== name && range.note?.trim(),
+  ]
+    .filter(Boolean)
+    .join(" — ");
+  return (
+    <section className="ports-range" aria-label={name}>
+      <h4 className="ports-range-head">
+        <button
+          aria-expanded={open}
+          aria-controls={bodyId}
+          title={"From " + range.origin}
+          onClick={onToggle}
+        >
+          <span className="ports-fold" aria-hidden>
+            {open ? "▾" : "▸"}
+          </span>
+          <span className="ports-range-name" title={hint || undefined}>
+            {name}
+          </span>
+          <span className="ports-range-span">
+            {range.start}–{range.end}
+          </span>
+          <span className="ports-range-counts">
+            {counts.known} known · {counts.live} live · {counts.free} free
+          </span>
+          <span className="ports-range-registry" title={range.origin}>
+            {registryLabel(range.origin)}
+          </span>
+        </button>
+      </h4>
+      <div id={bodyId}>
+        {chips.length || open ? (
+          <Chips
+            label={open ? "Ports in use" : "Live and notable ports"}
+            cells={chips}
+            selected={selected}
+            onSelect={onSelect}
+          />
+        ) : (
+          <p className="ports-quiet">
+            No port is live. Open the range to see all {size.toLocaleString()}{" "}
+            ports.
+          </p>
+        )}
+        {open && (
+          <div role="group" aria-label="All ports" className="ports-tray">
+            {Array.from({ length: drawn }, (_, i) => (
+              <PortButton
+                key={i}
+                kind="ports-cell"
+                cell={cellFor(range.start + i)}
+                selected={selected}
+                onSelect={onSelect}
+              />
+            ))}
+          </div>
+        )}
+        {open && size > drawn && (
+          <p className="ports-tray-cut">
+            The tray shows the first {drawn.toLocaleString()} of{" "}
+            {size.toLocaleString()} ports ({range.start}–
+            {range.start + drawn - 1}). The chips above list every port in use.
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+function Chips({
+  label,
+  cells,
+  ...pick
+}: Selection & { label: string; cells: PortCell[] }) {
+  return (
+    <div role="group" aria-label={label} className="ports-chips">
+      {cells.map((cell) => (
+        <PortButton key={cell.port} kind="ports-chip" cell={cell} {...pick}>
+          {" "}
+          {cell.port}{" "}
+          <span className="ports-chip-name">
+            {cell.apps.join(", ") || portStates[cell.state].label}
+          </span>
+        </PortButton>
+      ))}
+    </div>
+  );
+}
+// A chip or a tray cell: its label is the tooltip and the screen-reader text,
+// so the mark is never the only signal.
+function PortButton({
+  kind,
+  cell,
+  selected,
+  onSelect,
+  children,
+}: Selection & {
+  kind: string;
+  cell: PortCell;
+  children?: React.ReactNode;
+}) {
+  return (
+    <button
+      className={`${kind} port-state ${cell.state}`}
+      title={cell.label}
+      aria-label={cell.label}
+      aria-pressed={selected === cell.port}
+      onClick={() => onSelect(cell.port)}
+    >
+      <span className="cell-mark" aria-hidden>
+        {portStates[cell.state].mark}
+      </span>
+      {children}
+    </button>
   );
 }
 function AssignmentEditor({
