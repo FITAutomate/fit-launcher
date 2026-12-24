@@ -6,7 +6,10 @@ import {
   portState,
   rangeChips,
   rangeCounts,
+  portStates,
   rangeName,
+  registryChips,
+  registryCell,
   registryLabel,
 } from "../src/renderer/port-cells";
 import { reconcile } from "../src/main/ports";
@@ -76,6 +79,7 @@ test("each table row maps to its state, first match winning", () => {
 });
 
 const snapshot = (extra: Partial<PortSnapshot>): PortSnapshot => ({
+  scan: { state: "read" },
   at: "",
   listeners: [],
   assignments: [],
@@ -280,4 +284,25 @@ test("the registry of a range shows as its file name", () => {
     "local-dev-ports.yaml",
   );
   expect(registryLabel("/srv/fixtures/a.yaml")).toBe("a.yaml");
+});
+
+test("without a scan a range lists its assigned ports with their apps and no state", () => {
+  const model = snapshot({
+    scan: { state: "reading" },
+    assignments: [
+      assignment(5103, { repo: "app-b" }),
+      assignment(5101, { repo: "app-a" }),
+      assignment(5101, { repo: "app-a", origin: "fixture.yaml" }),
+      assignment(5200),
+    ],
+  });
+  const chips = registryChips({ start: 5100, end: 5110 }, model);
+  expect(chips).toEqual([
+    { port: 5101, apps: ["app-a"], label: "Port 5101 · app-a" },
+    { port: 5103, apps: ["app-b"], label: "Port 5103 · app-b" },
+  ]);
+  expect(registryCell(model)(5105).label).toBe("Port 5105 · Unassigned");
+  for (const { label } of [...chips, registryCell(model)(5105)])
+    for (const state of Object.values(portStates))
+      expect(label).not.toContain(state.label);
 });

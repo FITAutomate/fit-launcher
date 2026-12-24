@@ -9,6 +9,7 @@ import {
   portModel,
   governed,
   readConnected,
+  scanFailure,
 } from "../src/main/ports";
 import {
   newWorkspace,
@@ -270,7 +271,12 @@ test("missing or malformed connected registry keeps live/local facts and does no
     const before = await fs.readFile(file);
     const registry = newRegistry();
     registry.assignments = [assignment("local", 5100)];
-    const result = await portModel([owner(5100)], registry, file, 999);
+    const result = await portModel(
+      { state: "read", listeners: [owner(5100)] },
+      registry,
+      file,
+      999,
+    );
     expect(result.assignments).toHaveLength(1);
     expect(result.listeners).toHaveLength(1);
     expect(result.errors).toHaveLength(1);
@@ -295,7 +301,12 @@ test("one connected entry that cannot be read is named in plain words and the re
     const before = await fs.readFile(file);
     const registry = newRegistry();
     registry.assignments = [assignment("local", 5100)];
-    const result = await portModel([owner(5100)], registry, file, 999);
+    const result = await portModel(
+      { state: "read", listeners: [owner(5100)] },
+      registry,
+      file,
+      999,
+    );
     expect(Object.values(result.ranges).map((x) => x.name)).toEqual([
       "fixture_web",
       "fixture_tools",
@@ -336,6 +347,34 @@ test("a connected range that cannot be read is named and the other ranges show",
   ]);
   expect(() => readConnected("- a list", "fixture-ports.yaml")).toThrow(
     "fixture-ports.yaml is not a port registry Launcher can read.",
+  );
+});
+test("without a scan the model keeps the registry and holds no Windows fact", async () => {
+  const registry = newRegistry();
+  registry.ranges = { fixture: { start: 5100, end: 5110 } };
+  registry.assignments = [assignment("local", 5100)];
+  const result = await portModel(
+    { state: "failed", message: "fixture message" },
+    registry,
+    "",
+    999,
+  );
+  expect(result.scan).toEqual({ state: "failed", message: "fixture message" });
+  expect(result.assignments.map((x) => x.repo)).toEqual(["local"]);
+  expect(Object.keys(result.ranges)).toHaveLength(1);
+  for (const facts of [
+    result.listeners,
+    result.systems,
+    result.drift,
+    result.observed,
+  ])
+    expect(facts).toEqual([]);
+  expect(
+    (await portModel({ state: "reading" }, registry, "", 999)).scan,
+  ).toEqual({ state: "reading" });
+  expect(scanFailure({ timedOut: true })).toContain("30 seconds");
+  expect(scanFailure(Error("fixture raw text"))).not.toContain(
+    "fixture raw text",
   );
 });
 test("profile validation rejects duplicate aliases, IDs, ports, references and versions", () => {

@@ -149,7 +149,18 @@ export type PortRange = z.infer<typeof RangeSchema> & {
   origin: string;
   name: string;
 };
+/** Whether the ports in use were read from Windows for a snapshot. */
+export type ScanState =
+  | { state: "read" }
+  | { state: "reading" }
+  | { state: "failed"; message: string };
 export interface PortSnapshot {
+  /**
+   * When this is not "read", every Windows fact below (listeners, systems,
+   * drift, observed, and each assignment's listening, owners and verified)
+   * is empty or meaningless and must not be shown.
+   */
+  scan: ScanState;
   at: string;
   listeners: Listener[];
   assignments: PortAssignment[];

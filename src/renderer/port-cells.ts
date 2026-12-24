@@ -213,6 +213,38 @@ export function registryLabel(origin: string) {
   return origin.split(/[\\/]/).filter(Boolean).pop() || origin;
 }
 
+/**
+ * A port as the registry alone knows it, for a page that has not read
+ * Windows: its apps and no state.
+ */
+export type RegistryCell = Omit<PortCell, "state">;
+export function registryCell(snapshot: PortSnapshot) {
+  return (port: number): RegistryCell => {
+    const apps = [
+      ...new Set(
+        snapshot.assignments
+          .filter((x) => x.default_port === port)
+          .map((x) => x.repo),
+      ),
+    ];
+    return {
+      port,
+      apps,
+      label: `Port ${port} · ${apps.join(", ") || "Unassigned"}`,
+    };
+  };
+}
+/** The assigned ports of a range, in port order, as the registry knows them. */
+export function registryChips(
+  range: { start: number; end: number },
+  snapshot: PortSnapshot,
+) {
+  const within = inRange(range);
+  return [...new Set(snapshot.assignments.map((x) => x.default_port))]
+    .filter(within)
+    .sort((a, b) => a - b)
+    .map(registryCell(snapshot));
+}
 export function outsideRanges(snapshot: PortSnapshot) {
   const ranges = Object.values(snapshot.ranges).map(inRange);
   return [...new Set(snapshot.assignments.map((x) => x.default_port))]

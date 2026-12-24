@@ -29,7 +29,7 @@ import {
 } from "../shared/schema";
 import { discover, folderKey, gitRemote } from "./discovery";
 import { detectEditor, launchAction } from "./launch-actions";
-import { portModel, governed } from "./ports";
+import { portModel, governed, scanFailure, type Scan } from "./ports";
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
 import { MIN_WINDOW } from "../shared/board-size";
@@ -370,13 +370,23 @@ else {
               );
               return;
             }
-            if (op === "ports")
+            if (op === "ports") {
+              // ports(false) answers at once with the registry alone, for the
+              // page to show while Windows is read.
+              let scan: Scan = { state: "reading" };
+              if (z.boolean().optional().parse(args[0]) !== false)
+                try {
+                  scan = { state: "read", listeners: await listeners() };
+                } catch (e) {
+                  scan = { state: "failed", message: scanFailure(e) };
+                }
               return await portModel(
-                await listeners(),
+                scan,
                 store.registry,
                 store.workspace.externalRegistry,
                 process.pid,
               );
+            }
             if (op === "stop") {
               const target = z
                 .object({
@@ -395,7 +405,7 @@ else {
                   x.created === target.created,
               );
               const model = await portModel(
-                observed,
+                { state: "read", listeners: observed },
                 store.registry,
                 store.workspace.externalRegistry,
                 process.pid,

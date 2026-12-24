@@ -1033,6 +1033,12 @@ code {
 .ports-chip-name {
   opacity: 0.85;
 }
+/* A port as the registry knows it while Windows has not been read: no state colour. */
+.ports-chip.registry-only {
+  color: inherit;
+  border-color: light-dark(#c9d0db, #3a4250);
+  background: transparent;
+}
 .ports-tray {
   display: grid;
   grid-template-columns: repeat(auto-fill, 18px);

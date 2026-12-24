@@ -31,7 +31,7 @@ export interface Bridge {
   scan(): Promise<Discovery[]>;
   cancelScan(): Promise<void>;
   launch(id: string, action: Action): Promise<void>;
-  ports(): Promise<PortSnapshot>;
+  ports(read?: boolean): Promise<PortSnapshot>;
   stop(listener: Listener): Promise<boolean>;
   importShortcuts(path: string): Promise<ImportPreview>;
   exportConfig(): Promise<boolean>;

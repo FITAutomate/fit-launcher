@@ -10,7 +10,9 @@ import {
   type Listener,
   type PortSnapshot,
   type PortAssignment,
+  type ScanState,
 } from "../shared/schema";
+import { HELPER_TIMEOUT_MS } from "./windows";
 const normalized = (value: string) =>
   value.replaceAll("/", "\\").replace(/\\$/, "").toLowerCase();
 export function reconcile(
@@ -86,6 +88,7 @@ export function reconcile(
   const inRange = (p: number) =>
     Object.values(ranges).some((r) => p >= r.start && p <= r.end);
   return {
+    scan: { state: "read" },
     at: new Date().toISOString(),
     listeners,
     assignments: assignments.sort(
@@ -145,8 +148,18 @@ export function readConnected(text: string, label: string) {
   });
   return { registry, skipped };
 }
+/** What the ports op got from Windows: the listeners, or why it has none. */
+export type Scan =
+  | { state: "read"; listeners: Listener[] }
+  | Exclude<ScanState, { state: "read" }>;
+/** A scan failure in plain words for the page; the raw error goes to the app log. */
+export function scanFailure(e: unknown) {
+  return (e as { timedOut?: boolean } | null)?.timedOut
+    ? `Windows took longer than ${HELPER_TIMEOUT_MS / 1000} seconds to list the ports in use, so Launcher stopped waiting. The registry shows without live state.`
+    : "Launcher could not read the ports in use from Windows. The registry shows without live state. Details are in the app log.";
+}
 export async function portModel(
-  listeners: Listener[],
+  scan: Scan,
   local: Registry,
   external: string,
   selfPid: number,
@@ -166,7 +179,15 @@ export async function portModel(
     } catch (e) {
       errors.push("Connected registry: " + String(e));
     }
-  const model = reconcile(listeners, sources, selfPid);
+  const model = reconcile(
+    scan.state === "read" ? scan.listeners : [],
+    sources,
+    selfPid,
+  );
+  model.scan =
+    scan.state === "failed"
+      ? { state: "failed", message: scan.message }
+      : { state: scan.state };
   for (const a of model.assignments) {
     if (a.path)
       a.pathExists = await fs.stat(a.path).then(
