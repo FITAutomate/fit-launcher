@@ -10,6 +10,7 @@ import { Modal, type Common } from "./ui";
 import {
   outsideRanges,
   pageSummary,
+  plainError,
   portCells,
   portStates,
   rangeChips,
@@ -83,7 +84,9 @@ export default function Ports({
       notify(stopped ? "Process stopped." : "Stop canceled.");
       await load();
     } catch (e) {
-      notify(String(e), true);
+      notify(plainError(e), true);
+      // A failed or timed-out Stop may still have changed what runs.
+      await load();
     } finally {
       setBusy(false);
     }

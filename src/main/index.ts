@@ -29,7 +29,13 @@ import {
 } from "../shared/schema";
 import { discover, folderKey, gitRemote } from "./discovery";
 import { detectEditor, launchAction } from "./launch-actions";
-import { portModel, governed, scanFailure, type Scan } from "./ports";
+import {
+  portModel,
+  governed,
+  scanFailure,
+  stopFailure,
+  type Scan,
+} from "./ports";
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
 import { MIN_WINDOW } from "../shared/board-size";
@@ -433,21 +439,41 @@ else {
               if (answer.response !== 1) return false;
               if (Date.now() - began > 15000)
                 throw Error("Confirmation expired. Inspect and try again.");
-              await windowsHelper(resources(), "stop-port.ps1", [
-                "-Port",
-                String(current.port),
-                "-Address",
-                current.address,
-                "-Owner",
-                String(current.pid),
-                "-Created",
-                current.created,
-                "-LauncherPid",
-                String(process.pid),
-              ]);
-              snapshotAt = 0;
+              // The script answers a refusal as { ok: false, message } in
+              // plain words; only a fault or a timeout rejects.
+              const helperAt = Date.now();
+              const about = `PID ${current.pid} on port ${current.port}`;
+              let result: { ok: boolean; message?: string };
+              try {
+                result = await windowsHelper(resources(), "stop-port.ps1", [
+                  "-Port",
+                  String(current.port),
+                  "-Address",
+                  current.address,
+                  "-Owner",
+                  String(current.pid),
+                  "-Created",
+                  current.created,
+                  "-LauncherPid",
+                  String(process.pid),
+                ]);
+              } catch (e) {
+                await store.log(
+                  `Stop ${about} failed after ${Date.now() - helperAt} ms: ${String(e)}`,
+                );
+                throw Error(stopFailure(e));
+              } finally {
+                // The page scans again next; it must read Windows, not the cache.
+                snapshotAt = 0;
+              }
+              if (!result.ok) {
+                await store.log(
+                  `Stop ${about} refused after ${Date.now() - helperAt} ms: ${result.message}`,
+                );
+                throw Error(result.message || stopFailure(null));
+              }
               await store.log(
-                `Stopped PID ${current.pid} on port ${current.port}`,
+                `Stopped ${about} in ${Date.now() - helperAt} ms`,
               );
               return true;
             }
