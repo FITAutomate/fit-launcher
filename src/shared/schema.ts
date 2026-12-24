@@ -77,6 +77,16 @@ export const RegistrySchema = z.object({
   ranges: z.record(z.string(), RangeSchema).default({}),
   assignments: z.array(AssignmentSchema).default([]),
 });
+/**
+ * The outer shape of a connected (read-only) registry. Its ranges and
+ * assignments are checked one at a time in src/main/ports.ts, so one entry
+ * that cannot be read is skipped and the rest of the file still shows.
+ */
+export const ConnectedRegistrySchema = z.object({
+  schemaVersion: z.literal(1).optional(),
+  ranges: z.record(z.string(), z.unknown()).default({}),
+  assignments: z.array(z.unknown()).default([]),
+});
 export type Root = z.infer<typeof RootSchema>;
 export type Workspace = z.infer<typeof WorkspaceSchema>;
 export type Launch = z.infer<typeof LaunchSchema>;
@@ -139,7 +149,18 @@ export type PortRange = z.infer<typeof RangeSchema> & {
   origin: string;
   name: string;
 };
+/** Whether the ports in use were read from Windows for a snapshot. */
+export type ScanState =
+  | { state: "read" }
+  | { state: "reading" }
+  | { state: "failed"; message: string };
 export interface PortSnapshot {
+  /**
+   * When this is not "read", every Windows fact below (listeners, systems,
+   * drift, observed, and each assignment's listening, owners and verified)
+   * is empty or meaningless and must not be shown.
+   */
+  scan: ScanState;
   at: string;
   listeners: Listener[];
   assignments: PortAssignment[];

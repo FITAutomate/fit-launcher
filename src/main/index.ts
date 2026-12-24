@@ -29,7 +29,7 @@ import {
 } from "../shared/schema";
 import { discover, folderKey, gitRemote } from "./discovery";
 import { detectEditor, launchAction } from "./launch-actions";
-import { portModel, governed } from "./ports";
+import { portModel, governed, scanFailure, type Scan } from "./ports";
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
 import { MIN_WINDOW } from "../shared/board-size";
@@ -75,14 +75,24 @@ let activeSnapshot: Promise<Listener[]> | undefined;
 async function listeners(fresh = false) {
   if (!fresh && Date.now() - snapshotAt < 5000) return cachedListeners;
   if (activeSnapshot && !fresh) return activeSnapshot;
+  const began = Date.now();
   const operation = windowsHelper<Listener[]>(resources(), "snapshot.ps1")
     .then((rows) => {
+      void store.log(
+        `ports scan: ${rows.length} listeners in ${Date.now() - began} ms`,
+      );
       cachedListeners = rows.map((x) => ({
         ...x,
         protected: x.protected || x.pid === process.pid,
       }));
       snapshotAt = Date.now();
       return cachedListeners;
+    })
+    .catch((e: unknown) => {
+      void store.log(
+        `ports scan failed after ${Date.now() - began} ms: ${String(e)}`,
+      );
+      throw e;
     })
     .finally(() => {
       activeSnapshot = undefined;
@@ -360,13 +370,23 @@ else {
               );
               return;
             }
-            if (op === "ports")
+            if (op === "ports") {
+              // ports(false) answers at once with the registry alone, for the
+              // page to show while Windows is read.
+              let scan: Scan = { state: "reading" };
+              if (z.boolean().optional().parse(args[0]) !== false)
+                try {
+                  scan = { state: "read", listeners: await listeners() };
+                } catch (e) {
+                  scan = { state: "failed", message: scanFailure(e) };
+                }
               return await portModel(
-                await listeners(),
+                scan,
                 store.registry,
                 store.workspace.externalRegistry,
                 process.pid,
               );
+            }
             if (op === "stop") {
               const target = z
                 .object({
@@ -385,7 +405,7 @@ else {
                   x.created === target.created,
               );
               const model = await portModel(
-                observed,
+                { state: "read", listeners: observed },
                 store.registry,
                 store.workspace.externalRegistry,
                 process.pid,

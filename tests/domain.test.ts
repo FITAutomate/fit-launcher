@@ -4,7 +4,13 @@ import path from "node:path";
 import os from "node:os";
 import { discover, gitRemote, githubUrl } from "../src/main/discovery";
 import { dataLocation, resolveLaunch } from "../src/main/paths";
-import { reconcile, portModel, governed } from "../src/main/ports";
+import {
+  reconcile,
+  portModel,
+  governed,
+  readConnected,
+  scanFailure,
+} from "../src/main/ports";
 import {
   newWorkspace,
   newRegistry,
@@ -265,12 +271,116 @@ test("missing or malformed connected registry keeps live/local facts and does no
     const before = await fs.readFile(file);
     const registry = newRegistry();
     registry.assignments = [assignment("local", 5100)];
-    const result = await portModel([owner(5100)], registry, file, 999);
+    const result = await portModel(
+      { state: "read", listeners: [owner(5100)] },
+      registry,
+      file,
+      999,
+    );
     expect(result.assignments).toHaveLength(1);
     expect(result.listeners).toHaveLength(1);
     expect(result.errors).toHaveLength(1);
     expect(await fs.readFile(file)).toEqual(before);
   }));
+test("one connected entry that cannot be read is named in plain words and the rest of the registry shows", () =>
+  temporary(async (dir) => {
+    const file = path.join(dir, "fixture-ports.yaml");
+    await fs.writeFile(
+      file,
+      [
+        "ranges:",
+        "  fixture_web: { start: 47600, end: 47609 }",
+        "  fixture_tools: { start: 47610, end: 47629 }",
+        "assignments:",
+        "  - { repo: fixture-web, surface: app, default_port: 47601 }",
+        "  - { repo: fixture-web, surface: docs, preview_port: 47712 }",
+        "  - { repo: fixture-tools, default_port: 47611 }",
+        "",
+      ].join("\n"),
+    );
+    const before = await fs.readFile(file);
+    const registry = newRegistry();
+    registry.assignments = [assignment("local", 5100)];
+    const result = await portModel(
+      { state: "read", listeners: [owner(5100)] },
+      registry,
+      file,
+      999,
+    );
+    expect(Object.values(result.ranges).map((x) => x.name)).toEqual([
+      "fixture_web",
+      "fixture_tools",
+    ]);
+    expect(result.assignments.map((x) => x.repo).sort()).toEqual([
+      "fixture-tools",
+      "fixture-web",
+      "local",
+    ]);
+    // The same repo shows with its app surface; the message names the docs one.
+    expect(
+      result.assignments.find((x) => x.repo === "fixture-web")?.surface,
+    ).toBe("app");
+    expect(result.errors).toEqual([
+      '"fixture-web" (docs surface) in fixture-ports.yaml is not shown: it has no default_port.',
+    ]);
+    expect(await fs.readFile(file)).toEqual(before);
+  }));
+test("a connected range that cannot be read is named and the other ranges show", () => {
+  const { registry, skipped } = readConnected(
+    [
+      "ranges:",
+      "  fixture_back: { start: 47620, end: 47610 }",
+      "  fixture_ok: { start: 47600, end: 47609 }",
+      "  fixture_half: { start: 47630 }",
+      "assignments:",
+      "  - just text",
+      "  - { repo: fixture-bad-port, default_port: none }",
+      "  - { surface: fixture-surface, default_port: 47605 }",
+      "",
+    ].join("\n"),
+    "fixture-ports.yaml",
+  );
+  expect(Object.keys(registry.ranges)).toEqual(["fixture_ok"]);
+  expect(registry.assignments).toEqual([]);
+  expect(skipped).toEqual([
+    'Range "fixture_back" in fixture-ports.yaml is not shown: its end comes before its start.',
+    'Range "fixture_half" in fixture-ports.yaml is not shown: it has no end.',
+    "Entry 1 in fixture-ports.yaml is not shown: it is not an entry.",
+    '"fixture-bad-port" in fixture-ports.yaml is not shown: its default_port is not valid.',
+    "Entry 3 (fixture-surface surface) in fixture-ports.yaml is not shown: it has no repo.",
+  ]);
+  expect(() => readConnected("- a list", "fixture-ports.yaml")).toThrow(
+    "fixture-ports.yaml is not a port registry Launcher can read.",
+  );
+});
+test("without a scan the model keeps the registry and holds no Windows fact", async () => {
+  const registry = newRegistry();
+  registry.ranges = { fixture: { start: 5100, end: 5110 } };
+  registry.assignments = [assignment("local", 5100)];
+  const result = await portModel(
+    { state: "failed", message: "fixture message" },
+    registry,
+    "",
+    999,
+  );
+  expect(result.scan).toEqual({ state: "failed", message: "fixture message" });
+  expect(result.assignments.map((x) => x.repo)).toEqual(["local"]);
+  expect(Object.keys(result.ranges)).toHaveLength(1);
+  for (const facts of [
+    result.listeners,
+    result.systems,
+    result.drift,
+    result.observed,
+  ])
+    expect(facts).toEqual([]);
+  expect(
+    (await portModel({ state: "reading" }, registry, "", 999)).scan,
+  ).toEqual({ state: "reading" });
+  expect(scanFailure({ timedOut: true })).toContain("30 seconds");
+  expect(scanFailure(Error("fixture raw text"))).not.toContain(
+    "fixture raw text",
+  );
+});
 test("profile validation rejects duplicate aliases, IDs, ports, references and versions", () => {
   const workspace = newWorkspace();
   workspace.launches = [

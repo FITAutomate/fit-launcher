@@ -15,10 +15,14 @@ import {
   rangeChips,
   rangeCounts,
   rangeName,
+  registryCell,
+  registryChips,
   registryLabel,
   sortChips,
   TRAY_LIMIT,
   type PortCell,
+  type PortState,
+  type RegistryCell,
 } from "./port-cells";
 
 export default function Ports({
@@ -56,7 +60,16 @@ export default function Ports({
   }, []);
   React.useEffect(() => {
     mounted.current = true;
-    void load();
+    // The registry alone answers at once; it shows until Windows has been read.
+    void window.launcher
+      .ports(false)
+      .then(
+        (data) =>
+          mounted.current &&
+          setSnapshot((was) => (was?.scan.state === "read" ? was : data)),
+        () => {},
+      )
+      .finally(() => void load());
     const timer = setInterval(() => void load(), 6000);
     return () => {
       mounted.current = false;
@@ -131,11 +144,15 @@ export default function Ports({
     snapshot?.assignments.filter(
       (x) => x.conflict || x.verified === "mismatch",
     ) || [];
+  // The snapshot when Windows was read for it: the only gate for any state,
+  // count or listener on the page. Without it the page shows the registry.
+  const scanned = snapshot?.scan.state === "read" ? snapshot : null;
   const selectedOwners =
-    snapshot?.listeners.filter((x) => x.port === selected) || [];
-  const cellFor = snapshot && portCells(snapshot),
+    scanned?.listeners.filter((x) => x.port === selected) || [];
+  const cellFor = scanned && portCells(scanned),
     outside = snapshot ? outsideRanges(snapshot) : [];
-  const summary = cellFor && pageSummary(snapshot, cellFor);
+  const summary = scanned && cellFor && pageSummary(scanned, cellFor);
+  const failure = snapshot?.scan.state === "failed" ? snapshot.scan : null;
   const toggle = (key: string) =>
     setOpen((was) => {
       const next = new Set(was);
@@ -147,15 +164,17 @@ export default function Ports({
       <div className="page-intro">
         <div>
           <h2>Ports</h2>
-          <p className="ports-summary">
+          <p className="ports-summary" role={failure ? "status" : undefined}>
             {summary
               ? `${summary.live} live · ${summary.look} to look at`
-              : "Reading Windows…"}
+              : failure
+                ? failure.message
+                : "Reading Windows…"}
           </p>
         </div>
-        {snapshot && (
+        {scanned && (
           <span className="muted">
-            Updated {new Date(snapshot.at).toLocaleTimeString()}
+            Updated {new Date(scanned.at).toLocaleTimeString()}
           </span>
         )}
         <button
@@ -194,7 +213,7 @@ export default function Ports({
           <div className="section-title">
             <h3>Port dashboard</h3>
             <span className="badge">
-              {snapshot?.listeners.length ?? "…"} listeners
+              {scanned?.listeners.length ?? "…"} listeners
             </span>
           </div>
           <form
@@ -238,7 +257,9 @@ export default function Ports({
                   Assign port
                 </button>
               </div>
-              {selectedOwners.length ? (
+              {!scanned ? (
+                <p className="muted">Windows has not been read yet.</p>
+              ) : selectedOwners.length ? (
                 selectedOwners.map((owner) => (
                   <div key={owner.address + owner.pid}>
                     {ownerRow(owner)}
@@ -259,7 +280,7 @@ export default function Ports({
               )}
             </div>
           )}
-          {snapshot && cellFor && (
+          {snapshot && (
             <div className="ports-ranges">
               {Object.entries(snapshot.ranges).map(([key, range]) => (
                 <RangeBlock
@@ -281,7 +302,11 @@ export default function Ports({
                   <h4>Outside declared ranges</h4>
                   <Chips
                     label="Ports in use"
-                    cells={sortChips(outside.map(cellFor))}
+                    cells={
+                      cellFor
+                        ? sortChips(outside.map(cellFor))
+                        : outside.map(registryCell(snapshot))
+                    }
                     selected={selected}
                     onSelect={inspect}
                   />
@@ -289,29 +314,35 @@ export default function Ports({
               )}
             </div>
           )}
-          <details className="listener-section">
-            <summary>
-              Windows and system listeners ({snapshot?.systems.length || 0})
-            </summary>
-            {snapshot?.systems
-              .filter((x) => matches(x.name + " " + x.port + " " + x.service))
-              .map(ownerRow)}
-          </details>
-          <details
-            className="listener-section"
-            open={!snapshot?.assignments.length}
-          >
-            <summary>
-              Other detected listeners ({snapshot?.observed.length || 0})
-            </summary>
-            <p className="muted">
-              Unassigned ports outside your ranges. Inspect a listener to add an
-              assignment.
-            </p>
-            {snapshot?.observed
-              .filter((x) => matches(x.name + " " + x.port))
-              .map(ownerRow)}
-          </details>
+          {scanned && (
+            <>
+              <details className="listener-section">
+                <summary>
+                  Windows and system listeners ({scanned.systems.length})
+                </summary>
+                {scanned.systems
+                  .filter((x) =>
+                    matches(x.name + " " + x.port + " " + x.service),
+                  )
+                  .map(ownerRow)}
+              </details>
+              <details
+                className="listener-section"
+                open={!scanned.assignments.length}
+              >
+                <summary>
+                  Other detected listeners ({scanned.observed.length})
+                </summary>
+                <p className="muted">
+                  Unassigned ports outside your ranges. Inspect a listener to
+                  add an assignment.
+                </p>
+                {scanned.observed
+                  .filter((x) => matches(x.name + " " + x.port))
+                  .map(ownerRow)}
+              </details>
+            </>
+          )}
         </section>
         <section className="apps-column">
           {(drift.length > 0 || !!snapshot?.drift.length) && (
@@ -381,9 +412,13 @@ export default function Ports({
                         {row.framework || "Application"} · {row.default_port}
                       </small>
                     </div>
-                    <span className={"badge " + (row.listening ? "live" : "")}>
-                      {row.listening ? "Listening" : "Stopped"}
-                    </span>
+                    {scanned && (
+                      <span
+                        className={"badge " + (row.listening ? "live" : "")}
+                      >
+                        {row.listening ? "Listening" : "Stopped"}
+                      </span>
+                    )}
                   </div>
                   <div className="assignment-meta">
                     <span>
@@ -391,16 +426,18 @@ export default function Ports({
                         ? "Connected · read-only"
                         : "Local registry"}
                     </span>
-                    <span>
-                      {
+                    {scanned && (
+                      <span>
                         {
-                          match: "Path verified",
-                          mismatch: "Wrong app detected",
-                          unknown: "Identity unverified",
-                          down: "No listener",
-                        }[row.verified]
-                      }
-                    </span>
+                          {
+                            match: "Path verified",
+                            mismatch: "Wrong app detected",
+                            unknown: "Identity unverified",
+                            down: "No listener",
+                          }[row.verified]
+                        }
+                      </span>
+                    )}
                   </div>
                   {row.path && (
                     <p className={"path " + (!row.pathExists ? "warning" : "")}>
@@ -409,7 +446,7 @@ export default function Ports({
                     </p>
                   )}
                   {row.note && <p>{row.note}</p>}
-                  {row.owners.map(ownerRow)}
+                  {scanned && row.owners.map(ownerRow)}
                   <div className="card-foot">
                     <button onClick={() => inspect(row.default_port)}>
                       Inspect
@@ -475,7 +512,8 @@ function RangeBlock({
 }: Selection & {
   range: PortRange;
   snapshot: PortSnapshot;
-  cellFor: (port: number) => PortCell;
+  /** Null while Windows has not been read: the range shows its registry only. */
+  cellFor: ((port: number) => PortCell) | null;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -483,7 +521,9 @@ function RangeBlock({
     name = rangeName(range),
     counts = rangeCounts(range, snapshot),
     size = range.end - range.start + 1,
-    chips = rangeChips(range, snapshot, cellFor, open),
+    chips = cellFor
+      ? rangeChips(range, snapshot, cellFor, open)
+      : registryChips(range, snapshot),
     drawn = Math.min(size, TRAY_LIMIT);
   // The name hides the key and the note it was not made from; keep them on hover.
   const hint = [
@@ -511,7 +551,9 @@ function RangeBlock({
             {range.start}–{range.end}
           </span>
           <span className="ports-range-counts">
-            {counts.known} known · {counts.live} live · {counts.free} free
+            {cellFor
+              ? `${counts.known} known · ${counts.live} live · ${counts.free} free`
+              : `${counts.known} known`}
           </span>
           <span className="ports-range-registry" title={range.origin}>
             {registryLabel(range.origin)}
@@ -519,7 +561,18 @@ function RangeBlock({
         </button>
       </h4>
       <div id={bodyId}>
-        {chips.length || open ? (
+        {!cellFor ? (
+          chips.length ? (
+            <Chips
+              label="Assigned ports"
+              cells={chips}
+              selected={selected}
+              onSelect={onSelect}
+            />
+          ) : (
+            <p className="ports-quiet">No port is assigned in this range.</p>
+          )
+        ) : chips.length || open ? (
           <Chips
             label={open ? "Ports in use" : "Live and notable ports"}
             cells={chips}
@@ -532,7 +585,7 @@ function RangeBlock({
             ports.
           </p>
         )}
-        {open && (
+        {cellFor && open && (
           <div role="group" aria-label="All ports" className="ports-tray">
             {Array.from({ length: drawn }, (_, i) => (
               <PortButton
@@ -545,7 +598,7 @@ function RangeBlock({
             ))}
           </div>
         )}
-        {open && size > drawn && (
+        {cellFor && open && size > drawn && (
           <p className="ports-tray-cut">
             The tray shows the first {drawn.toLocaleString()} of{" "}
             {size.toLocaleString()} ports ({range.start}–
@@ -560,7 +613,7 @@ function Chips({
   label,
   cells,
   ...pick
-}: Selection & { label: string; cells: PortCell[] }) {
+}: Selection & { label: string; cells: (PortCell | RegistryCell)[] }) {
   return (
     <div role="group" aria-label={label} className="ports-chips">
       {cells.map((cell) => (
@@ -568,7 +621,8 @@ function Chips({
           {" "}
           {cell.port}{" "}
           <span className="ports-chip-name">
-            {cell.apps.join(", ") || portStates[cell.state].label}
+            {cell.apps.join(", ") ||
+              ("state" in cell ? portStates[cell.state].label : "")}
           </span>
         </PortButton>
       ))}
@@ -576,7 +630,7 @@ function Chips({
   );
 }
 // A chip or a tray cell: its label is the tooltip and the screen-reader text,
-// so the mark is never the only signal.
+// so the mark is never the only signal. A registry cell has no state and no mark.
 function PortButton({
   kind,
   cell,
@@ -585,20 +639,25 @@ function PortButton({
   children,
 }: Selection & {
   kind: string;
-  cell: PortCell;
+  cell: PortCell | RegistryCell;
   children?: React.ReactNode;
 }) {
+  const state: PortState | undefined = "state" in cell ? cell.state : undefined;
   return (
     <button
-      className={`${kind} port-state ${cell.state}`}
+      className={
+        state ? `${kind} port-state ${state}` : `${kind} registry-only`
+      }
       title={cell.label}
       aria-label={cell.label}
       aria-pressed={selected === cell.port}
       onClick={() => onSelect(cell.port)}
     >
-      <span className="cell-mark" aria-hidden>
-        {portStates[cell.state].mark}
-      </span>
+      {state && (
+        <span className="cell-mark" aria-hidden>
+          {portStates[state].mark}
+        </span>
+      )}
       {children}
     </button>
   );
