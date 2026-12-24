@@ -122,7 +122,9 @@ test("the header holds every page and tool at the smallest size and wide, each o
       .poll(() => inner(page))
       .toEqual([MIN_WINDOW.width, MIN_WINDOW.height]);
     // The name hides, the mark stays, the tools are behind More, Add stays.
-    await expect(page.locator(".brand-icon")).toBeVisible();
+    await expect(
+      page.locator(".brand-icon .brand-mark").filter({ visible: true }),
+    ).toHaveCount(1);
     await expect(banner(page).locator("h1")).toHaveCSS("width", "1px");
     await expect(more(page)).toBeVisible();
     await expect(
@@ -157,7 +159,7 @@ test("the header holds every page and tool at the smallest size and wide, each o
     await resize(app, 1600, 1000);
     await expect.poll(() => inner(page)).toEqual([1600, 1000]);
     await expect(more(page)).toBeHidden();
-    await expect(banner(page).locator("h1")).toHaveText("FIT Launcher");
+    await expect(banner(page).locator("h1")).toHaveText("Launchpad");
     await expect(banner(page).locator("h1")).not.toHaveCSS("width", "1px");
     for (const name of ICONS) await expect(icon(page, name)).toBeVisible();
     for (const tool of [...TOOLS, "+ Add"])

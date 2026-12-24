@@ -159,15 +159,26 @@ code {
   flex: none;
 }
 .brand-icon {
-  display: grid;
-  place-items: center;
+  display: flex;
   width: 24px;
-  height: 26px;
-  color: light-dark(#35478b, #b4c1ff);
-  background: light-dark(#e0e6ff, #293566);
-  border: 1px solid light-dark(#9baade, #4e60a8);
-  border-radius: 7px;
-  font-size: 17px;
+  height: 24px;
+}
+.brand-mark {
+  width: 24px;
+  height: 24px;
+}
+/* The scheme follows nativeTheme.themeSource, so System, Light and Dark all
+   pick the mark that matches. */
+.brand-mark-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  .brand-mark-light {
+    display: none;
+  }
+  .brand-mark-dark {
+    display: block;
+  }
 }
 .brand h1 {
   font-size: 15px;
@@ -320,7 +331,7 @@ code {
   background: light-dark(#f5f7fc, #0e1726);
 }
 /* The one width where row 1 goes narrow: below it the board tools do not fit
-   beside the search. The Launcher name hides (the mark stays), the tools go
+   beside the search. The name hides (the mark stays), the tools go
    behind More and the search takes the room that is left. No mode is kept;
    the width of the window decides. */
 @media (max-width: 799px) {

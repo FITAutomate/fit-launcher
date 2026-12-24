@@ -10,6 +10,12 @@ import path from "node:path";
 
 const light = "rgb(244, 246, 251)";
 const dark = "rgb(13, 19, 32)";
+/** The header mark of `theme` shows and the other one does not. */
+async function expectMark(page: Page, theme: "light" | "dark") {
+  const other = theme === "light" ? "dark" : "light";
+  await expect(page.locator(`.brand-mark-${theme}`)).toBeVisible();
+  await expect(page.locator(`.brand-mark-${other}`)).toBeHidden();
+}
 /** Appearance is in Settings. */
 async function openAppearance(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -41,8 +47,10 @@ test("new profiles follow Windows by default and System responds to live color-s
     // Emulate OS media changes without altering the user's Windows settings.
     await page.emulateMedia({ colorScheme: "light" });
     await expect(page.locator("html")).toHaveCSS("background-color", light);
+    await expectMark(page, "light");
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("html")).toHaveCSS("background-color", dark);
+    await expectMark(page, "dark");
     await expect(appearance).toHaveValue("system");
     expect(
       await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource),
@@ -87,6 +95,7 @@ test("Light and Dark apply throughout the app, persist on restart and can return
         "background-color",
         theme === "light" ? light : dark,
       );
+      await expectMark(page, theme);
       await expect(page.getByRole("dialog")).toHaveCSS(
         "background-color",
         theme === "light" ? "rgb(255, 255, 255)" : "rgb(24, 36, 56)",
