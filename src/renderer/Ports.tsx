@@ -19,6 +19,7 @@ import {
   registryCell,
   registryChips,
   registryLabel,
+  reloads,
   sortChips,
   TRAY_LIMIT,
   type PortCell,
@@ -42,23 +43,22 @@ export default function Ports({
     [legendOpen, setLegendOpen] = React.useState(false),
     [open, setOpen] = React.useState<ReadonlySet<string>>(new Set());
   const legendId = React.useId();
-  const mounted = React.useRef(true),
-    running = React.useRef(false);
-  const load = React.useCallback(async () => {
-    if (running.current) return;
-    running.current = true;
-    try {
-      const data = await window.launcher.ports();
-      if (mounted.current) {
-        setSnapshot(data);
-        setError("");
-      }
-    } catch (e) {
-      if (mounted.current) setError(String(e));
-    } finally {
-      running.current = false;
-    }
-  }, []);
+  const mounted = React.useRef(true);
+  const reload = React.useMemo(
+    () =>
+      reloads(
+        () => window.launcher.ports(),
+        (r) => {
+          if (!mounted.current) return;
+          if (r.ok) {
+            setSnapshot(r.value);
+            setError("");
+          } else setError(String(r.error));
+        },
+      ),
+    [],
+  );
+  const load = reload.load;
   React.useEffect(() => {
     mounted.current = true;
     // The registry alone answers at once; it shows until Windows has been read.
@@ -82,10 +82,12 @@ export default function Ports({
     try {
       const stopped = await window.launcher.stop(owner);
       notify(stopped ? "Process stopped." : "Stop canceled.");
+      reload.stale();
       await load();
     } catch (e) {
       notify(plainError(e), true);
       // A failed or timed-out Stop may still have changed what runs.
+      reload.stale();
       await load();
     } finally {
       setBusy(false);

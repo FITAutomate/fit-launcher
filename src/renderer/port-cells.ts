@@ -259,3 +259,44 @@ export function plainError(e: unknown) {
     "",
   );
 }
+
+export type Read<T> = { ok: true; value: T } | { ok: false; error: unknown };
+// The page's reload rule: one read at a time. A load asked for during a read
+// is not dropped: it runs once after it, and its promise settles only then.
+// stale() drops the result of any read that began before it (Stop changed
+// Windows), so the table never shows a read from before the Stop.
+export function reloads<T>(read: () => Promise<T>, show: (r: Read<T>) => void) {
+  let running: Promise<void> | undefined,
+    again = false,
+    epoch = 0;
+  return {
+    load(): Promise<void> {
+      if (running) {
+        again = true;
+        return running;
+      }
+      running = (async () => {
+        try {
+          do {
+            again = false;
+            const began = epoch;
+            let r: Read<T>;
+            try {
+              r = { ok: true, value: await read() };
+            } catch (error) {
+              r = { ok: false, error };
+            }
+            if (began === epoch) show(r);
+            else again = true;
+          } while (again);
+        } finally {
+          running = undefined;
+        }
+      })();
+      return running;
+    },
+    stale() {
+      epoch++;
+    },
+  };
+}

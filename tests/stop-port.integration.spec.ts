@@ -166,6 +166,10 @@ test("UI Stop reaches production helper; stale/reused owner and protected identi
       "port",
       original.port,
     );
+    // The table drawn after the Stop comes from a read after it: the row is gone.
+    await expect(
+      page.getByText(`PID ${original.child.pid}`, { exact: true }),
+    ).toHaveCount(0, { timeout: 15000 });
     replacement = await listener(original.port);
     const refused = await page.evaluate(async (old) => {
       try {
