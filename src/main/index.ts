@@ -39,6 +39,7 @@ import {
 import { validateTransfer } from "./profile";
 import { createGuide } from "./project-guide";
 import { MIN_WINDOW } from "../shared/board-size";
+import { CANVAS } from "../shared/canvas";
 import {
   nextWindowState,
   placeWindow,
@@ -176,7 +177,7 @@ else {
       }
       nativeTheme.themeSource = store.workspace.theme;
       const backgroundColor = () =>
-        nativeTheme.shouldUseDarkColors ? "#0d1320" : "#f4f6fb";
+        CANVAS[nativeTheme.shouldUseDarkColors ? "dark" : "light"];
       // The saved bounds go to the constructor: one setBounds after it lands
       // at the wrong size on a screen whose scale differs from the main one.
       // The minimum that the place is fitted to here is MIN_WINDOW, a content

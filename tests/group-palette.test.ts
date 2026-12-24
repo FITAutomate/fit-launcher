@@ -1,5 +1,6 @@
 import { test, expect } from "vitest";
 import { GROUP_PALETTE, assignColors } from "../src/renderer/group-palette";
+import { token } from "./css-tokens";
 
 test("a new group takes a colour no group uses, and keeps it as other groups come and go", () => {
   const first = assignColors(["Alpha", "Beta"], {});
@@ -23,11 +24,14 @@ test("when every colour is taken the least used one is given", () => {
   expect(assignColors([...keys, "Extra", "More"], current).More).toBe("teal");
 });
 
-// The surfaces and tints come from src/renderer/styles.css.
-const surface = { light: "#ffffff", dark: "#243248" };
-const cardEnd = { light: "#eaf0fa", dark: "#1b2638" };
-const board = { light: "#f1f4fa", dark: "#0d1523" };
-const text = { light: "#202b3e", dark: "#e5eaf3" };
+// The surfaces, the text and the label on a fill are the tokens of styles.css.
+const surface = token("--surface");
+const board = token("--canvas");
+const text = token("--text");
+const label = token("--on-fill");
+// The one accepted pair: the label on pink in dark is 4.39 with slate-50;
+// accepted by John 2026-12-24. It may not get worse.
+const ACCEPTED = { key: "pink", theme: "dark" };
 const rgb = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const mix = (a: string, b: string, share: number) =>
@@ -50,14 +54,17 @@ test("group colours read well in light and in dark", () => {
       const fill = entry.fill[i],
         ink = entry.ink[i];
       const at = `${entry.key} ${theme}`;
-      // White text on the first button and on the header count.
-      expect(contrast(rgb("#ffffff"), rgb(fill)), at).toBeGreaterThan(4.5);
+      // The label on the first button and on the header count.
+      const accepted = entry.key === ACCEPTED.key && theme === ACCEPTED.theme;
+      expect(contrast(rgb(label[theme]), rgb(fill)), at).toBeGreaterThan(
+        accepted ? 4.3 : 4.5,
+      );
       // Title letters on the tinted symbol.
       expect(
         contrast(rgb(ink), mix(fill, surface[theme], 0.12)),
         at,
       ).toBeGreaterThan(4.5);
-      expect(contrast(rgb(ink), rgb(cardEnd[theme])), at).toBeGreaterThan(4.5);
+      expect(contrast(rgb(ink), rgb(surface[theme])), at).toBeGreaterThan(4.5);
       // Text on the lighter steps of the other buttons and on the header.
       for (const share of [0.26, 0.2, 0.14, 0.09])
         expect(
