@@ -2,8 +2,8 @@ import type React from "react";
 
 // The one place for the colours of Launch groups. Data stores the key, so the
 // colour values can change later without touching anyone's layout.json.
-// `fill` carries white text (first card button, header swatch); `ink` is text
-// on the card (the title letters). tests/group-palette.test.ts checks their
+// `fill` carries the slate-50 label (--on-fill in styles.css) (first card
+// button, header swatch); `ink` is text on the card (the title letters). tests/group-palette.test.ts checks their
 // contrast in light and dark against the surfaces in styles.css.
 export const GROUP_PALETTE = [
   { key: "blue", fill: ["#1d4ed8", "#2563eb"], ink: ["#1e40af", "#93c5fd"] },

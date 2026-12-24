@@ -8,8 +8,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-const light = "rgb(244, 246, 251)";
-const dark = "rgb(13, 19, 32)";
+const light = "rgb(241, 245, 249)";
+const dark = "rgb(15, 23, 42)";
 /** The header mark of `theme` shows and the other one does not. */
 async function expectMark(page: Page, theme: "light" | "dark") {
   const other = theme === "light" ? "dark" : "light";
@@ -98,7 +98,7 @@ test("Light and Dark apply throughout the app, persist on restart and can return
       await expectMark(page, theme);
       await expect(page.getByRole("dialog")).toHaveCSS(
         "background-color",
-        theme === "light" ? "rgb(255, 255, 255)" : "rgb(24, 36, 56)",
+        theme === "light" ? "rgb(248, 250, 252)" : "rgb(30, 41, 59)",
       );
       await page.screenshot({
         path: `test-results/theme-${theme}-settings.png`,

@@ -856,7 +856,7 @@ for (const [theme, fill] of [
       const first = card.locator(".actions button").first();
       await expect(first).toHaveText("Explorer");
       await expect(first).toHaveCSS("background-color", fill);
-      await expect(first).toHaveCSS("color", "rgb(255, 255, 255)");
+      await expect(first).toHaveCSS("color", "rgb(248, 250, 252)");
       await expect(header(page, "Alpha").locator(".group-swatch")).toHaveCSS(
         "background-color",
         fill,
