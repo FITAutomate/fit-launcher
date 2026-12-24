@@ -8,6 +8,8 @@ export const powershell = () =>
     "v1.0",
     "powershell.exe",
   );
+/** How long any Windows helper may run before it is stopped. */
+export const HELPER_TIMEOUT_MS = 30000;
 export function windowsHelper<T>(
   resources: string,
   name: string,
@@ -27,13 +29,22 @@ export function windowsHelper<T>(
       ],
       {
         windowsHide: true,
-        timeout: 30000,
+        timeout: HELPER_TIMEOUT_MS,
         maxBuffer: 12 * 1024 * 1024,
         encoding: "utf8",
       },
       (error, out, err) => {
         if (error) {
-          reject(Error(err || error.message));
+          reject(
+            error.killed
+              ? Object.assign(
+                  Error(
+                    `${name} took longer than ${HELPER_TIMEOUT_MS / 1000} seconds and was stopped.`,
+                  ),
+                  { timedOut: true },
+                )
+              : Error(err || error.message),
+          );
           return;
         }
         try {

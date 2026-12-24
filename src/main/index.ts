@@ -75,14 +75,24 @@ let activeSnapshot: Promise<Listener[]> | undefined;
 async function listeners(fresh = false) {
   if (!fresh && Date.now() - snapshotAt < 5000) return cachedListeners;
   if (activeSnapshot && !fresh) return activeSnapshot;
+  const began = Date.now();
   const operation = windowsHelper<Listener[]>(resources(), "snapshot.ps1")
     .then((rows) => {
+      void store.log(
+        `ports scan: ${rows.length} listeners in ${Date.now() - began} ms`,
+      );
       cachedListeners = rows.map((x) => ({
         ...x,
         protected: x.protected || x.pid === process.pid,
       }));
       snapshotAt = Date.now();
       return cachedListeners;
+    })
+    .catch((e: unknown) => {
+      void store.log(
+        `ports scan failed after ${Date.now() - began} ms: ${String(e)}`,
+      );
+      throw e;
     })
     .finally(() => {
       activeSnapshot = undefined;
