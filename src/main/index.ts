@@ -402,7 +402,10 @@ else {
                   created: z.string().min(1),
                 })
                 .parse(args[0]);
-              const observed = await listeners(true);
+              // listeners() logs the raw error; the page gets plain words.
+              const observed = await listeners(true).catch((e: unknown) => {
+                throw Error(stopFailure(e, "list"));
+              });
               const current = observed.find(
                 (x) =>
                   x.port === target.port &&
@@ -461,7 +464,7 @@ else {
                 await store.log(
                   `Stop ${about} failed after ${Date.now() - helperAt} ms: ${String(e)}`,
                 );
-                throw Error(stopFailure(e));
+                throw Error(stopFailure(e, "stop"));
               } finally {
                 // The page scans again next; it must read Windows, not the cache.
                 snapshotAt = 0;
@@ -470,7 +473,7 @@ else {
                 await store.log(
                   `Stop ${about} refused after ${Date.now() - helperAt} ms: ${result.message}`,
                 );
-                throw Error(result.message || stopFailure(null));
+                throw Error(result.message || stopFailure(null, "stop"));
               }
               await store.log(
                 `Stopped ${about} in ${Date.now() - helperAt} ms`,

@@ -383,11 +383,21 @@ test("without a scan the model keeps the registry and holds no Windows fact", as
   );
   // After a timeout the process may already be gone, so the text must not
   // claim that nothing was stopped, and no raw error or script name shows.
-  expect(stopFailure({ timedOut: true })).toContain("30 seconds");
-  expect(stopFailure({ timedOut: true })).toContain("may or may not");
-  const raw = stopFailure(Error("fixture raw text in fixture.ps1"));
-  expect(raw).not.toContain("fixture raw text");
-  expect(raw).not.toContain(".ps1");
+  expect(stopFailure({ timedOut: true }, "stop")).toContain("30 seconds");
+  expect(stopFailure({ timedOut: true }, "stop")).toContain("may or may not");
+  // The scan before the confirm box: nothing has been stopped yet.
+  expect(stopFailure({ timedOut: true }, "list")).toContain(
+    "nothing was stopped",
+  );
+  for (const step of ["list", "stop"] as const)
+    for (const e of [
+      { timedOut: true },
+      Error("fixture raw text in fixture.ps1"),
+    ]) {
+      const text = stopFailure(e, step);
+      expect(text).not.toContain("fixture raw text");
+      expect(text).not.toContain(".ps1");
+    }
 });
 test("profile validation rejects duplicate aliases, IDs, ports, references and versions", () => {
   const workspace = newWorkspace();

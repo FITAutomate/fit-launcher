@@ -165,12 +165,19 @@ export function scanFailure(e: unknown) {
 }
 /**
  * A Stop fault in plain words for the page; the raw error goes to the app log.
- * After a timeout the helper may already have ended the process, so the text
- * does not say that nothing was stopped.
+ * "list" is the scan before the confirm box, when nothing has been stopped.
+ * After the stop helper times out it may already have ended the process, so
+ * that text does not say that nothing was stopped.
  */
-export function stopFailure(e: unknown) {
-  return (e as { timedOut?: boolean } | null)?.timedOut
-    ? `Windows took longer than ${HELPER_TIMEOUT_MS / 1000} seconds to stop the process, so Launcher stopped waiting. The process may or may not have stopped; the list shows what is running now.`
+export function stopFailure(e: unknown, step: "list" | "stop") {
+  const timedOut = (e as { timedOut?: boolean } | null)?.timedOut;
+  const limit = `Windows took longer than ${HELPER_TIMEOUT_MS / 1000} seconds`;
+  if (step === "list")
+    return timedOut
+      ? `${limit} to list the ports in use, so nothing was stopped. Inspect again.`
+      : "Launcher could not read the ports in use from Windows, so nothing was stopped. Details are in the app log.";
+  return timedOut
+    ? `${limit} to stop the process, so Launcher stopped waiting. The process may or may not have stopped; the list shows what is running now.`
     : "Windows could not stop the process. Details are in the app log.";
 }
 export async function portModel(
