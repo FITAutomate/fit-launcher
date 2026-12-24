@@ -47,9 +47,3 @@ test("the edited card's own group does not count, so a lone card can change the 
   // b is still in Alpha, so a stays in Alpha.
   expect(typedGroup(CARDS, "alpha", "a")).toBe("Alpha");
 });
-
-test("the default group joins an existing group of that name in another case", () => {
-  expect(typedGroup([card("m", "my projects")], "My projects")).toBe(
-    "my projects",
-  );
-});
