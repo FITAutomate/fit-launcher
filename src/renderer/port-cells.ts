@@ -252,14 +252,6 @@ export function outsideRanges(snapshot: PortSnapshot) {
     .sort((a, b) => a - b);
 }
 
-/** An error from the main process as the page shows it, without Electron's IPC wrapper. */
-export function plainError(e: unknown) {
-  return String(e).replace(
-    /^Error: Error invoking remote method '[^']*': (?:Error: )?/,
-    "",
-  );
-}
-
 export type Read<T> = { ok: true; value: T } | { ok: false; error: unknown };
 // The page's reload rule: one read at a time. A load asked for during a read
 // is not dropped: it runs once after it, and its promise settles only then.

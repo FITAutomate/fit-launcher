@@ -5,6 +5,7 @@ import type {
   GuideFailureKind,
   GuideReady,
 } from "../shared/guide";
+import { plainError } from "./errors";
 
 const steps = [
   {
@@ -258,7 +259,7 @@ export default function ProjectGuide({
     setOpenError("");
     window.launcher
       .launch(ready.cardId, action)
-      .catch((e) => setOpenError(String(e)));
+      .catch((e) => setOpenError(plainError(e)));
   }
 
   const found = [

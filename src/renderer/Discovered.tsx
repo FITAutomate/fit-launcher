@@ -1,6 +1,7 @@
 import React from "react";
 import type { Discovery } from "../shared/schema";
 import { Empty, type Common } from "./ui";
+import { plainError } from "./errors";
 export default function Discovered({
   state,
   notify,
@@ -17,7 +18,7 @@ export default function Discovered({
       setItems(await window.launcher.scan());
       setScanned(true);
     } catch (e) {
-      notify(String(e), true);
+      notify(plainError(e), true);
     } finally {
       setBusy(false);
     }

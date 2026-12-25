@@ -2,7 +2,6 @@ import { test, expect } from "vitest";
 import {
   outsideRanges,
   pageSummary,
-  plainError,
   portCells,
   portState,
   rangeChips,
@@ -306,15 +305,4 @@ test("without a scan a range lists its assigned ports with their apps and no sta
   for (const { label } of [...chips, registryCell(model)(5105)])
     for (const state of Object.values(portStates))
       expect(label).not.toContain(state.label);
-});
-
-test("plainError drops Electron's IPC wrapper and keeps a plain message", () => {
-  expect(
-    plainError(
-      Error(
-        "Error invoking remote method 'launcher': Error: Port owner changed. Inspect again.",
-      ),
-    ),
-  ).toBe("Port owner changed. Inspect again.");
-  expect(plainError(Error("Stop canceled."))).toBe("Error: Stop canceled.");
 });

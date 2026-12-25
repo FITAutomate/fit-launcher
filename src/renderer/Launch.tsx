@@ -49,6 +49,7 @@ import {
   type MyOrder,
   type View,
 } from "./launch-layout";
+import { plainError } from "./errors";
 type BoardProps = Common & {
   query: string;
   edit: (entry?: Launch) => void;
@@ -458,7 +459,7 @@ function Board(props: BoardProps) {
                 launches: launches.filter((x) => x.id !== entry.id),
               });
             } catch (e) {
-              notify(String(e), true);
+              notify(plainError(e), true);
             }
           },
         },
@@ -556,7 +557,7 @@ function Board(props: BoardProps) {
         groupColors: before.layout.groupColors,
       });
       setNodes((current) => place(current, view()));
-      notify(String(e), true);
+      notify(plainError(e), true);
       return false;
     }
   }

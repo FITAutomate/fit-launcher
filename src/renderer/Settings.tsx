@@ -14,6 +14,7 @@ import {
   type FolderKeys,
 } from "../shared/root-cards";
 import { Help, Modal, type Common } from "./ui";
+import { plainError } from "./errors";
 /** A settings section whose head, and its Help, stay visible while it is closed. */
 function Section({
   title,
@@ -70,7 +71,7 @@ function Appearance({
             try {
               await save({ ...state.workspace, theme });
             } catch (error) {
-              onError(`Could not save appearance: ${String(error)}`);
+              onError(`Could not save appearance: ${plainError(error)}`);
             } finally {
               setSaving(false);
             }
@@ -129,7 +130,7 @@ export default function Settings({
     try {
       await fn();
     } catch (e) {
-      setError(String(e));
+      setError(plainError(e));
     } finally {
       setBusy(false);
     }
