@@ -182,12 +182,17 @@ test("a move changes the place only, so repeated moves never grow the saved size
   let tracked = opened;
   for (let i = 1; i <= 4; i++) {
     // Each move, the window reports a little more than it was given.
-    tracked = nextWindowState(tracked, "moved", {
-      x: 100 + 10 * i,
-      y: 50,
-      width: 1003 + i,
-      height: 702 + i,
-    });
+    tracked = nextWindowState(
+      tracked,
+      "moved",
+      {
+        x: 100 + 10 * i,
+        y: 50,
+        width: 1003 + i,
+        height: 702 + i,
+      },
+      false,
+    );
     expect(tracked.saved.bounds).toEqual({
       x: 100 + 10 * i,
       y: 50,
@@ -199,49 +204,104 @@ test("a move changes the place only, so repeated moves never grow the saved size
 
 test("a close with no resize keeps the size and takes the place, as after a keyboard move", () => {
   expect(
-    nextWindowState(opened, "close", {
-      x: 1940,
-      y: 60,
-      width: 1005,
-      height: 706,
-    }).saved,
+    nextWindowState(
+      opened,
+      "close",
+      {
+        x: 1940,
+        y: 60,
+        width: 1005,
+        height: 706,
+      },
+      false,
+    ).saved,
   ).toEqual(saved({ x: 1940, y: 60, width: 1000, height: 700 }));
   // Untouched: nothing changes.
   expect(
-    nextWindowState(opened, "close", {
-      x: 100,
-      y: 50,
-      width: 1003,
-      height: 702,
-    }),
+    nextWindowState(
+      opened,
+      "close",
+      {
+        x: 100,
+        y: 50,
+        width: 1003,
+        height: 702,
+      },
+      false,
+    ),
   ).toEqual(opened);
 });
 
 test("a resize by the person, by drag or by a snap seen at close, takes the new size", () => {
   const dragged = { x: 80, y: 50, width: 820, height: 690 };
-  expect(nextWindowState(opened, "resized", dragged)).toEqual({
+  expect(nextWindowState(opened, "resized", dragged, false)).toEqual({
     saved: saved(dragged),
     reported: { width: 820, height: 690 },
   });
   const snapped = { x: 0, y: 0, width: 960, height: 1040 };
-  expect(nextWindowState(opened, "close", snapped).saved).toEqual(
+  expect(nextWindowState(opened, "close", snapped, false).saved).toEqual(
     saved(snapped),
   );
 });
 
 test("maximize and restore change the flag only", () => {
-  const maximized = nextWindowState(opened, "maximize", {
-    x: 100,
-    y: 50,
-    width: 1003,
-    height: 702,
-  });
+  const maximized = nextWindowState(
+    opened,
+    "maximize",
+    {
+      x: 100,
+      y: 50,
+      width: 1003,
+      height: 702,
+    },
+    false,
+  );
   expect(maximized.saved).toEqual({ ...opened.saved, maximized: true });
-  const restored = nextWindowState(maximized, "unmaximize", {
-    x: 100,
-    y: 50,
-    width: 1005,
-    height: 704,
-  });
+  const restored = nextWindowState(
+    maximized,
+    "unmaximize",
+    {
+      x: 100,
+      y: 50,
+      width: 1005,
+      height: 704,
+    },
+    false,
+  );
   expect(restored).toEqual(opened);
+});
+
+test("while minimized only a close counts: a snap before the minimize is kept and maximized is not cleared", () => {
+  const maximized: Tracked = {
+    ...opened,
+    saved: { ...opened.saved, maximized: true },
+  };
+  const snapped = { x: 0, y: 0, width: 960, height: 1040 };
+  expect(nextWindowState(maximized, "close", snapped, true).saved).toEqual({
+    bounds: snapped,
+    maximized: true,
+  });
+  // A move from the keyboard: the place is taken, the size is kept.
+  expect(
+    nextWindowState(
+      maximized,
+      "close",
+      { x: 1940, y: 60, width: 1005, height: 706 },
+      true,
+    ).saved,
+  ).toEqual({
+    bounds: { x: 1940, y: 60, width: 1000, height: 700 },
+    maximized: true,
+  });
+  // Untouched: nothing changes.
+  expect(
+    nextWindowState(
+      maximized,
+      "close",
+      { x: 100, y: 50, width: 1003, height: 702 },
+      true,
+    ),
+  ).toEqual(maximized);
+  for (const event of ["unmaximize", "maximize", "resized", "moved"] as const)
+    expect(nextWindowState(maximized, event, snapped, true)).toEqual(maximized);
 });

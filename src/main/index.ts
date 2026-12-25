@@ -217,19 +217,29 @@ else {
       if (placed.maximized) win.maximize();
       // What is saved, and the size the window reported for it; see
       // nextWindowState. A window nobody touched writes nothing.
-      const { width, height } = win.getNormalBounds();
-      let tracked: Tracked = { saved: placed, reported: { width, height } };
+      // The last size and place the window had while not minimized; a
+      // maximized window gives the ones it restores to. While minimized,
+      // Windows gives the restore rect, which after a keyboard snap is the
+      // rect from before the snap, so it is not read then. "resize" and
+      // "move" also come with a snap, which ends no drag.
+      let normal = win.getNormalBounds();
+      const seeNormal = () => {
+        if (!win.isMinimized()) normal = win.getNormalBounds();
+      };
+      win.on("resize", seeNormal);
+      win.on("move", seeNormal);
+      let tracked: Tracked = {
+        saved: placed,
+        reported: { width: normal.width, height: normal.height },
+      };
       nativeTheme.on("updated", () => {
         if (!win.isDestroyed()) win.setBackgroundColor(backgroundColor());
       });
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e) => e.preventDefault());
-      // A minimized window reports itself as not maximized, so it changes
-      // nothing. getNormalBounds: a maximized window keeps the size and place
-      // it restores to.
       const saveWindow = (event: WindowEvent) => {
-        if (win.isMinimized()) return;
-        const next = nextWindowState(tracked, event, win.getNormalBounds());
+        seeNormal();
+        const next = nextWindowState(tracked, event, normal, win.isMinimized());
         const changed =
           JSON.stringify(next.saved) !== JSON.stringify(tracked.saved);
         tracked = next;

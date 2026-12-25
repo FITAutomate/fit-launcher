@@ -182,6 +182,34 @@ test("a window left maximized opens maximized, also when it was minimized last",
   }
 });
 
+test("a window left with no drag and then minimized opens again at that size and place", async () => {
+  const dir = await profile();
+  let { app } = await open(dir);
+  try {
+    const area = await workArea(app);
+    const left = { x: area.x + 40, y: area.y + 30, width: 900, height: 650 };
+    await leave(app, left);
+    await expect.poll(() => normalBounds(app)).toEqual(left);
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].minimize(),
+    );
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].isMinimized(),
+        ),
+      )
+      .toBe(true);
+    await app.close();
+    ({ app } = await open(dir));
+    expect(await normalBounds(app)).toEqual(left);
+    expect(await maximized(app)).toBe(false);
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a saved place off every screen opens on the main screen, fully visible", async () => {
   const dir = await profile(
     JSON.stringify({
