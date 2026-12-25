@@ -21,6 +21,20 @@ export function findGroup(keys: string[], typed: string) {
   return keys.find((key) => key.toLocaleLowerCase() === wanted);
 }
 
+/**
+ * The group a card saved from Add or Edit joins: an existing group that
+ * another card is in, when the typed name matches it apart from case,
+ * else the typed name. `id` is the card being edited.
+ */
+export function typedGroup(
+  launches: Pick<Launch, "id" | "group">[],
+  typed: string,
+  id?: string,
+) {
+  const keys = launches.filter((x) => x.id !== id).map(groupKey);
+  return findGroup(keys, typed) ?? typed.trim();
+}
+
 /** Forgets the fold and colour of groups that no card has any more. */
 export function pruneGroupState(
   layout: Layout,
