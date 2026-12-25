@@ -32,6 +32,7 @@ export default function Feedback({
       await window.launcher.feedback(value);
       onClose();
     } catch (error) {
+      // Matched, not shown: the person sees one of the two sentences below.
       setError(
         String(error).includes("Feedback is too long")
           ? "Feedback is too long for a GitHub link. Use a shorter summary; you can add more details on GitHub before submitting."

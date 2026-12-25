@@ -17,6 +17,7 @@ import ProjectGuide from "./ProjectGuide";
 import Header, { type Page } from "./Header";
 import { ShortcutEditor } from "./ui";
 import { FRAME } from "../shared/board-size";
+import { plainError } from "./errors";
 import "./styles.css";
 function App() {
   const [state, setState] = React.useState<AppState | null>(null),
@@ -80,7 +81,7 @@ function App() {
       void window.launcher
         .layout(layout)
         .catch((error) =>
-          notify(`Could not save layout: ${String(error)}`, true),
+          notify(`Could not save layout: ${plainError(error)}`, true),
         );
     },
     [notify],
@@ -98,7 +99,7 @@ function App() {
           setSettings(true);
         }
       })
-      .catch((e) => setFailure(String(e)));
+      .catch((e) => setFailure(plainError(e)));
   }, []);
   async function save(workspace: Workspace) {
     if (!state) return;

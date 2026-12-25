@@ -7,10 +7,10 @@ import type {
   PortSnapshot,
 } from "../shared/schema";
 import { Modal, type Common } from "./ui";
+import { plainError } from "./errors";
 import {
   outsideRanges,
   pageSummary,
-  plainError,
   portCells,
   portStates,
   rangeChips,
@@ -53,7 +53,7 @@ export default function Ports({
           if (r.ok) {
             setSnapshot(r.value);
             setError("");
-          } else setError(String(r.error));
+          } else setError(plainError(r.error));
         },
       ),
     [],
@@ -108,7 +108,7 @@ export default function Ports({
       await refresh();
       await load();
     } catch (e) {
-      notify(String(e), true);
+      notify(plainError(e), true);
     }
   }
   const matches = (text: string) =>
@@ -701,7 +701,7 @@ function AssignmentEditor({
           try {
             await onSave(value);
           } catch (e) {
-            setError(String(e));
+            setError(plainError(e));
           } finally {
             setBusy(false);
           }

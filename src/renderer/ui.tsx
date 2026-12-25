@@ -3,6 +3,7 @@ import type { AppState, Workspace, Launch, Discovery } from "../shared/schema";
 import { folderTitle, shortcutTitle } from "../shared/shortcut-title";
 import { launchFor } from "../shared/root-cards";
 import { typedGroup } from "../shared/launch-groups";
+import { plainError } from "./errors";
 
 /**
  * Closes the open popover the used control is in (the Add menu, More), before
@@ -132,7 +133,7 @@ export function Actions({
                           }[action],
                   ),
                 )
-                .catch((e) => notify(String(e), true))
+                .catch((e) => notify(plainError(e), true))
             }
           >
             {
@@ -202,7 +203,7 @@ export function ShortcutEditor({
       });
       onClose();
     } catch (e) {
-      setError(String(e));
+      setError(plainError(e));
     } finally {
       setBusy(false);
     }
