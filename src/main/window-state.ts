@@ -139,7 +139,7 @@ export function placeWindow(
  * What a window did that can change what is saved. "resized" is the end of
  * a resize by the person; "moved" the end of a move by the person; "close"
  * the window being closed, which also follows a snap or a move from the
- * keyboard, as those end no drag.
+ * keyboard, as those end no drag, and a quit while the window is minimized.
  */
 export type WindowEvent =
   "resized" | "moved" | "maximize" | "unmaximize" | "close";
@@ -160,12 +160,20 @@ const SLACK = 8;
  * the height; a move changes the place only; maximize and restore change
  * the flag only. On close the place is taken, and the size only when it
  * differs from the reported size by more than rounding.
+ *
+ * `now` is the last size and place the window had while it was not
+ * minimized, so a close while minimized keeps a snap made before the
+ * minimize. While minimized only a close counts: a minimized window reports
+ * itself as not maximized, so the other events would clear the flag of a
+ * maximized window, and a close never touches the flag.
  */
 export function nextWindowState(
   tracked: Tracked,
   event: WindowEvent,
   now: Rect,
+  minimized: boolean,
 ): Tracked {
+  if (minimized && event !== "close") return tracked;
   const { saved } = tracked;
   const resized = (): Tracked => ({
     saved: { ...saved, bounds: now },
