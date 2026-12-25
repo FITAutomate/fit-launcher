@@ -37,6 +37,7 @@ import {
   type Scan,
 } from "./ports";
 import { validateTransfer } from "./profile";
+import { scanCache } from "./scan-cache";
 import { createGuide } from "./project-guide";
 import { MIN_WINDOW } from "../shared/board-size";
 import { CANVAS } from "../shared/canvas";
@@ -81,37 +82,25 @@ let scanController: AbortController | undefined;
 let pendingImport: unknown;
 let pendingImportRevision = "";
 const pickedSources = new Set<string>();
-let cachedListeners: Listener[] = [];
-let snapshotAt = 0;
-let activeSnapshot: Promise<Listener[]> | undefined;
-async function listeners(fresh = false) {
-  if (!fresh && Date.now() - snapshotAt < 5000) return cachedListeners;
-  if (activeSnapshot && !fresh) return activeSnapshot;
+// The Ports page reads Windows through this cache; Stop invalidates it.
+const scans = scanCache(async () => {
   const began = Date.now();
-  const operation = windowsHelper<Listener[]>(resources(), "snapshot.ps1")
-    .then((rows) => {
-      void store.log(
-        `ports scan: ${rows.length} listeners in ${Date.now() - began} ms`,
-      );
-      cachedListeners = rows.map((x) => ({
-        ...x,
-        protected: x.protected || x.pid === process.pid,
-      }));
-      snapshotAt = Date.now();
-      return cachedListeners;
-    })
-    .catch((e: unknown) => {
-      void store.log(
-        `ports scan failed after ${Date.now() - began} ms: ${String(e)}`,
-      );
-      throw e;
-    })
-    .finally(() => {
-      activeSnapshot = undefined;
-    });
-  activeSnapshot = operation;
-  return operation;
-}
+  try {
+    const rows = await windowsHelper<Listener[]>(resources(), "snapshot.ps1");
+    void store.log(
+      `ports scan: ${rows.length} listeners in ${Date.now() - began} ms`,
+    );
+    return rows.map((x) => ({
+      ...x,
+      protected: x.protected || x.pid === process.pid,
+    }));
+  } catch (e) {
+    void store.log(
+      `ports scan failed after ${Date.now() - began} ms: ${String(e)}`,
+    );
+    throw e;
+  }
+}, 5000);
 async function state(): Promise<AppState> {
   await store.refresh();
   nativeTheme.themeSource = store.workspace.theme;
@@ -381,7 +370,7 @@ else {
               let scan: Scan = { state: "reading" };
               if (z.boolean().optional().parse(args[0]) !== false)
                 try {
-                  scan = { state: "read", listeners: await listeners() };
+                  scan = { state: "read", listeners: await scans.read() };
                 } catch (e) {
                   scan = { state: "failed", message: scanFailure(e) };
                 }
@@ -401,8 +390,8 @@ else {
                   created: z.string().min(1),
                 })
                 .parse(args[0]);
-              // listeners() logs the raw error; the page gets plain words.
-              const observed = await listeners(true).catch((e: unknown) => {
+              // The scan logs the raw error; the page gets plain words.
+              const observed = await scans.read(true).catch((e: unknown) => {
                 throw Error(stopFailure(e, "list"));
               });
               const current = observed.find(
@@ -466,7 +455,7 @@ else {
                 throw Error(stopFailure(e, "stop"));
               } finally {
                 // The page scans again next; it must read Windows, not the cache.
-                snapshotAt = 0;
+                scans.invalidate();
               }
               if (!result.ok) {
                 await store.log(
