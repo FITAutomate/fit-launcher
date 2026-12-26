@@ -16,5 +16,16 @@ test("plainError drops Electron's IPC wrapper and keeps a plain message", () => 
       ),
     ),
   ).toBe("Windows helper returned invalid data: x");
-  expect(plainError(Error("Stop canceled."))).toBe("Error: Stop canceled.");
+  expect(plainError(Error("Stop canceled."))).toBe("Stop canceled.");
+});
+
+test("plainError drops the type prefix from an error the page throws itself, and only one prefix", () => {
+  expect(
+    plainError(
+      Error("That local port already has an assignment. Edit it instead."),
+    ),
+  ).toBe("That local port already has an assignment. Edit it instead.");
+  expect(plainError(Error("Error: x"))).toBe("Error: x");
+  expect(plainError("x")).toBe("x");
+  expect(plainError(42)).toBe("42");
 });
