@@ -358,6 +358,54 @@ test("an existing group typed in Edit in another case joins that group with no n
   }
 });
 
+test("editing a group's only card to its name in other capitals keeps the group's place, fold and colour, also after a restart", async () => {
+  // Purple is not the colour a new group would get (Alpha blue, Beta teal).
+  const dir = await profile("edit-group-recase", CARDS, {
+    layout: { schemaVersion: 1, groupColors: { Gamma: "purple" } },
+  });
+  let { app, page } = await open(dir);
+  const same = async () => {
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "GAMMA"]);
+    await expect(header(page, "Gamma")).toHaveCount(0);
+    await expect(fold(page, "GAMMA")).toHaveAttribute("aria-expanded", "false");
+    const { groupColors } = (await state(page)).layout;
+    expect(groupColors.GAMMA).toBe("purple");
+    expect(groupColors).not.toHaveProperty("Gamma");
+  };
+  try {
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await fold(page, "Gamma").click();
+    await expect(fold(page, "Gamma")).toHaveAttribute("aria-expanded", "false");
+    expect((await state(page)).layout.groupColors.Gamma).toBe("purple");
+    // The folded group's card shows through a search, as for a user.
+    await page.getByLabel("Search", { exact: true }).fill("Gamma one");
+    await editGroup(page, "e", "GAMMA");
+    await page.getByLabel("Search", { exact: true }).fill("");
+    await expect.poll(() => groupOf(page, "e")).toBe("GAMMA");
+    await same();
+    // The layout is written after the workspace; restart once it has.
+    await expect
+      .poll(async () => {
+        const { foldedGroups, groupColors } = await savedLayout(dir);
+        return { foldedGroups, groupColors };
+      })
+      .toEqual({
+        foldedGroups: ["GAMMA"],
+        groupColors: { Alpha: "blue", Beta: "teal", GAMMA: "purple" },
+      });
+    ({ app, page } = await restart(app, dir));
+    expect(await groupOf(page, "e")).toBe("GAMMA");
+    await same();
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("six cards in one group show no header and pack as before", async () => {
   const cards = Array.from({ length: 6 }, (_, i) => ({
     id: `card-${i}`,

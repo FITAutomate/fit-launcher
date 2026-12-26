@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { typedGroup } from "../src/shared/launch-groups";
+import { recasedGroups, typedGroup } from "../src/shared/launch-groups";
 import { reconcile, type MyOrder } from "../src/renderer/launch-layout";
 
 const card = (id: string, group: string) => ({ id, group });
@@ -46,4 +46,21 @@ test("the edited card's own group does not count, so a lone card can change the 
   expect(typedGroup(CARDS, "gamma", "e")).toBe("gamma");
   // b is still in Alpha, so a stays in Alpha.
   expect(typedGroup(CARDS, "alpha", "a")).toBe("Alpha");
+});
+
+test("a group whose cards now have its name in other capitals is a case-only rename", () => {
+  expect(recasedGroups(["alpha", "Beta"], ["Alpha", "Beta"])).toEqual([
+    ["alpha", "Alpha"],
+  ]);
+  // One key per card: a group with several cards counts once.
+  expect(recasedGroups(["alpha"], ["Alpha", "Alpha"])).toEqual([
+    ["alpha", "Alpha"],
+  ]);
+  // A really different name, unchanged keys and a removed group are not.
+  expect(recasedGroups(["alpha"], ["Gamma"])).toEqual([]);
+  expect(recasedGroups(["Alpha", "Beta"], ["Alpha", "Beta"])).toEqual([]);
+  expect(recasedGroups(["Alpha", "Beta"], ["Beta"])).toEqual([]);
+  // Ambiguous: two old or two new keys match apart from case.
+  expect(recasedGroups(["alpha", "ALPHA"], ["Alpha"])).toEqual([]);
+  expect(recasedGroups(["alpha"], ["Alpha", "ALPHA"])).toEqual([]);
 });
