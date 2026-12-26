@@ -35,6 +35,28 @@ export function typedGroup(
   return findGroup(keys, typed) ?? typed.trim();
 }
 
+/**
+ * The groups a change of the cards renamed only in case: a key in `before`
+ * that no card has now, paired with the one new key equal to it apart from
+ * case. Add/Edit makes this when a group's only card is saved with its group
+ * name in other capitals (see typedGroup). Ambiguous keys are not paired.
+ */
+export function recasedGroups(
+  before: string[],
+  after: string[],
+): [from: string, to: string][] {
+  const gone = before.filter((key) => !after.includes(key));
+  const fresh = [...new Set(after)].filter((key) => !before.includes(key));
+  const same = (keys: string[], key: string) =>
+    keys.filter((other) => findGroup([key], other) !== undefined);
+  return gone.flatMap((from): [string, string][] => {
+    const to = same(fresh, from);
+    return to.length === 1 && same(gone, from).length === 1
+      ? [[from, to[0]]]
+      : [];
+  });
+}
+
 /** Forgets the fold and colour of groups that no card has any more. */
 export function pruneGroupState(
   layout: Layout,

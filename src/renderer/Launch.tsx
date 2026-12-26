@@ -23,6 +23,7 @@ import {
   groupName,
   newGroupName,
   pruneGroupState,
+  recasedGroups,
   renameGroupState,
 } from "../shared/launch-groups";
 import { assignColors, groupStyle } from "./group-palette";
@@ -401,8 +402,16 @@ function Board(props: BoardProps) {
   }
 
   // The cards changed: bring My order, folds and colours up to date. The
-  // persist effect below writes them.
+  // persist effect below writes them. A group its cards renamed only in case
+  // (Add/Edit) keeps its place, fold and colour, as a header rename does.
   React.useEffect(() => {
+    for (const [from, to] of recasedGroups(
+      order.current.map((section) => section.key),
+      launches.map(groupKey),
+    )) {
+      order.current = renameGroup(order.current, from, to);
+      layout.current = renameGroupState(layout.current, from, to, false);
+    }
     order.current = reconcile(order.current, launches);
     // React Flow ends a drag without a stop when the dragged node goes.
     const present = new Set([
