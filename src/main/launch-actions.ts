@@ -38,8 +38,14 @@ export async function launchAction(
     clipboard.writeText(folder);
     return;
   }
-  if (!(await fs.stat(folder)).isDirectory())
-    throw Error("Repair this shortcut: its folder is missing.");
+  const isFolder = await fs.stat(folder).then(
+    (s) => s.isDirectory(),
+    (e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT" || e.code === "ENOTDIR") return false;
+      throw e;
+    },
+  );
+  if (!isFolder) throw Error("Repair this shortcut: its folder is missing.");
   if (action === "explorer") {
     const error = await shell.openPath(folder);
     if (error) throw Error(error);
