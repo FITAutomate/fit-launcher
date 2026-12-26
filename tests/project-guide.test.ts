@@ -17,6 +17,7 @@ import {
 } from "../src/main/git";
 import { createGuide } from "../src/main/project-guide";
 import { launchFor } from "../src/shared/root-cards";
+import { groupKey } from "../src/shared/launch-groups";
 import { newWorkspace, type Workspace } from "../src/shared/schema";
 
 const failed = (stderr: string, stopped: GitRun["stopped"] = ""): GitRun => ({
@@ -299,6 +300,7 @@ describe.skipIf(!git)("with real Git and a local test repository", () => {
     expect(store.workspace.launches).toEqual([
       expect.objectContaining({
         label: "sample-project",
+        group: "My projects",
         absolutePath: target,
         githubUrl: "https://github.com/fictional-owner/sample-project",
       }),
@@ -320,6 +322,31 @@ describe.skipIf(!git)("with real Git and a local test repository", () => {
     });
     expect(await g.useExisting()).toMatchObject({ ok: true, added: false });
     expect(store.workspace.launches).toHaveLength(1);
+  });
+  test("a project joins the existing group whose name differs only in capitals", async () => {
+    const own = path.join(temp, "caps");
+    await fs.mkdir(own);
+    const { store, guide: g } = guide(own);
+    store.workspace.launches = [
+      {
+        id: "a",
+        label: "Sample",
+        group: "my projects",
+        absolutePath: path.join(temp, "elsewhere"),
+      },
+    ];
+    await g.git();
+    await g.check("https://github.com/fictional-owner/sample-project");
+    expect(await g.place()).toEqual({
+      ok: true,
+      target: path.join(own, "sample-project"),
+    });
+    expect(await g.download()).toMatchObject({ ok: true, added: true });
+    expect(store.workspace.launches[1].group).toBe("my projects");
+    // The board groups cards by groupKey: one group, not a second beside it.
+    expect(new Set(store.workspace.launches.map(groupKey))).toEqual(
+      new Set(["my projects"]),
+    );
   });
   test("a folder with a card reached by another path keeps one card", async () => {
     const linked = path.join(temp, "linked");
