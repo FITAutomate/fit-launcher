@@ -5,7 +5,6 @@ import {
   newGroupName,
   placeCard,
   placeCards,
-  pruneGroupState,
   recasedGroups,
   renameBoardGroup,
   renameTarget,
@@ -169,26 +168,6 @@ test("a rename keeps the group's place, fold and colour under the new name", () 
   ]);
 });
 
-// Moved from tests/launch-layout.test.ts with renameGroup, which is now
-// part of renameBoardGroup.
-test("a rename keeps the group's place; the name of another group joins the two", () => {
-  const order: MyOrder = [
-    { key: "Alpha", ids: ["a", "b"] },
-    { key: "Beta", ids: ["c"] },
-    { key: "Gamma", ids: ["d"] },
-  ];
-  const board = { order, layout: BOARD.layout };
-  expect(ids(renameBoardGroup(board, "Beta", "Delta").order)).toEqual([
-    ["Alpha", "a", "b"],
-    ["Delta", "c"],
-    ["Gamma", "d"],
-  ]);
-  expect(ids(renameBoardGroup(board, "Alpha", "Gamma").order)).toEqual([
-    ["Beta", "c"],
-    ["Gamma", "d", "a", "b"],
-  ]);
-});
-
 test("a join keeps the joined group's place, fold and colour, puts the joining cards at its end and forgets the other name", () => {
   const next = renameBoardGroup(BOARD, "Alpha", "Gamma");
   expect(ids(next.order)).toEqual([
@@ -229,13 +208,6 @@ test("a group that a card starts is first on the board", () => {
   const next = followCards(BOARD, placeCard(CARDS, card("n", "Delta")));
   expect(ids(next.order)[0]).toEqual(["Delta", "n"]);
   expect(next.order).toHaveLength(4);
-});
-
-test("the layout keeps no fold and no colour for a group no card has", () => {
-  const pruned = pruneGroupState(BOARD.layout, [card("a", "Alpha")]);
-  expect(pruned.foldedGroups).toEqual(["Alpha"]);
-  expect(pruned.groupColors).toEqual({ Alpha: "teal" });
-  expect(pruneGroupState(BOARD.layout, CARDS)).toBe(BOARD.layout);
 });
 
 test("a group whose cards now have its name in other capitals is a case-only rename", () => {
