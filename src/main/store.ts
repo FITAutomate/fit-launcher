@@ -143,10 +143,10 @@ export class Store {
       for (const id of Object.keys(this.layout.positions))
         if (!ids.includes(id)) delete this.layout.positions[id];
       // An emptied group is forgotten here, with the save that emptied it.
-      // saveLayout does not prune groups: a rename writes the renamed fold and
-      // colour to the layout before this save changes the cards, and an
-      // Add/Edit case change writes its moved fold and colour with the layout
-      // save that follows.
+      // saveLayout does not prune groups: a rename writes the fold and colour
+      // that renameBoardGroup moved before this save changes the cards, and
+      // the board writes what followCards moved with the layout save that
+      // follows this one.
       this.layout = pruneGroupState(this.layout, value.launches);
       await this.write("layout.json", this.layout);
       await this.shellExport();

@@ -20,7 +20,7 @@ import {
   type GitRun,
 } from "./git";
 import { launchFor } from "../shared/root-cards";
-import { typedGroup } from "../shared/launch-groups";
+import { DEFAULT_GROUP_NAME, placeCard } from "../shared/launch-groups";
 import type {
   GuideFailure,
   GuideFailureKind,
@@ -104,11 +104,11 @@ export function createGuide({
     const card = launchFor(workspace.roots, target, {
       id: randomUUID(),
       label: name,
-      group: typedGroup(workspace.launches, "My projects"),
+      group: DEFAULT_GROUP_NAME,
       githubUrl: url,
     });
     await store.save(
-      { ...workspace, launches: [...workspace.launches, card] },
+      { ...workspace, launches: placeCard(workspace.launches, card) },
       revision,
     );
     return {

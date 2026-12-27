@@ -11,11 +11,9 @@ import {
   orderFromPositions,
   pack,
   positionsFor,
-  reconcile,
-  renameGroup,
   rows,
-  type MyOrder,
 } from "../src/renderer/launch-layout";
+import { reconcile, type MyOrder } from "../src/shared/launch-groups";
 import { LayoutSchema } from "../src/shared/schema";
 import {
   CARD_WIDTH,
@@ -285,23 +283,6 @@ test("moving a card: by hand puts it where it is dropped, A to Z only changes it
   expect(order).toEqual([
     { key: "Alpha", ids: ["a", "b", "c"] },
     { key: "Beta", ids: ["d", "e"] },
-  ]);
-});
-
-test("a rename keeps the group's place; the name of another group joins the two", () => {
-  const order: MyOrder = [
-    { key: "Alpha", ids: ["a", "b"] },
-    { key: "Beta", ids: ["c"] },
-    { key: "Gamma", ids: ["d"] },
-  ];
-  expect(ids(renameGroup(order, "Beta", "Delta"))).toEqual([
-    ["Alpha", "a", "b"],
-    ["Delta", "c"],
-    ["Gamma", "d"],
-  ]);
-  expect(ids(renameGroup(order, "Alpha", "Gamma"))).toEqual([
-    ["Beta", "c"],
-    ["Gamma", "d", "a", "b"],
   ]);
 });
 

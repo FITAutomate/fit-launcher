@@ -1,5 +1,10 @@
 import type { Launch, Layout } from "../shared/schema";
-import { groupKey, groupName } from "../shared/launch-groups";
+import {
+  groupName,
+  reconcile,
+  startGroups,
+  type MyOrder,
+} from "../shared/launch-groups";
 import {
   CARD_WIDTH,
   GAP,
@@ -13,10 +18,6 @@ export { CARD_WIDTH, GAP, PADDING, HEADER_STEP } from "../shared/board-size";
 export const MIN_ZOOM = 0.01;
 export const HOME_VIEW = { x: PADDING, y: PADDING, zoom: 1 };
 
-/** One group on the board: its key and its cards in order. */
-export type Section = { key: string; ids: string[] };
-/** The person's own order: groups in order, each with its cards in order. */
-export type MyOrder = Section[];
 type Card = Pick<Launch, "id" | "group">;
 
 /**
@@ -104,40 +105,6 @@ export function orderFromPositions(
       return p.y - q.y || p.x - q.x;
     });
   return reconcile(reconcile([], placed), launches);
-}
-
-/**
- * The one rule for where a new group goes: a group the order does not know
- * yet starts first, before the groups it knows. Several new groups keep the
- * order in which `keys` gives them.
- */
-function startGroups(order: MyOrder, keys: string[]): MyOrder {
-  const known = new Set(order.map((section) => section.key));
-  const fresh = [...new Set(keys)].filter((key) => !known.has(key));
-  return [...fresh.map((key) => ({ key, ids: [] as string[] })), ...order];
-}
-
-/**
- * Brings My order up to date with the cards: removed cards leave, a card
- * whose group changed goes to the end of its new group, a new card goes to
- * the end of its group, a group the order does not know yet starts first
- * (see startGroups) and an empty group goes.
- */
-export function reconcile(order: MyOrder, launches: Card[]): MyOrder {
-  const keys = new Map(launches.map((entry) => [entry.id, groupKey(entry)]));
-  const kept = order.map((section) => ({
-    key: section.key,
-    ids: section.ids.filter((id) => keys.get(id) === section.key),
-  }));
-  const placed = new Set(kept.flatMap((section) => section.ids));
-  const unplaced = launches.filter((entry) => !placed.has(entry.id));
-  const next = startGroups(
-    kept,
-    unplaced.map((entry) => keys.get(entry.id)!),
-  );
-  for (const entry of unplaced)
-    next.find((item) => item.key === keys.get(entry.id))!.ids.push(entry.id);
-  return next.filter((section) => section.ids.length);
 }
 
 const compare = (a: string, b: string) =>
@@ -310,25 +277,6 @@ export function moveCard(
   const section = next.find((item) => item.key === key)!;
   section.ids.splice(sort === "custom" ? index : section.ids.length, 0, id);
   return next.filter((item) => item.ids.length);
-}
-
-/**
- * Renames a group in My order. A new name keeps the group's place; the name
- * of another group joins the two, with the renamed cards at its end.
- */
-export function renameGroup(order: MyOrder, from: string, to: string) {
-  const moved = order.find((section) => section.key === from)?.ids ?? [];
-  if (!order.some((section) => section.key === to))
-    return order.map((section) =>
-      section.key === from ? { key: to, ids: section.ids } : section,
-    );
-  return order
-    .filter((section) => section.key !== from)
-    .map((section) =>
-      section.key === to
-        ? { key: to, ids: [...section.ids, ...moved] }
-        : section,
-    );
 }
 
 /**

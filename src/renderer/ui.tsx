@@ -2,7 +2,7 @@ import React from "react";
 import type { AppState, Workspace, Launch, Discovery } from "../shared/schema";
 import { folderTitle, shortcutTitle } from "../shared/shortcut-title";
 import { launchFor } from "../shared/root-cards";
-import { typedGroup } from "../shared/launch-groups";
+import { DEFAULT_GROUP_NAME, placeCard } from "../shared/launch-groups";
 import { plainError } from "./errors";
 
 /**
@@ -172,7 +172,7 @@ export function ShortcutEditor({
   const [folder, setFolder] = React.useState(
     entry ? state.resolved[entry.id]?.path || "" : discovery?.path || "",
   );
-  const [group, setGroup] = React.useState(entry?.group || "My projects");
+  const [group, setGroup] = React.useState(entry?.group || DEFAULT_GROUP_NAME);
   const [alias, setAlias] = React.useState(entry?.shellName || "");
   const [github, setGithub] = React.useState(
     entry?.githubUrl || discovery?.githubUrl || "",
@@ -187,19 +187,13 @@ export function ShortcutEditor({
       const item = launchFor(state.workspace.roots, folder, {
         id: entry?.id || crypto.randomUUID(),
         label: label.trim(),
-        group: typedGroup(
-          state.workspace.launches,
-          group.trim() || "My projects",
-          entry?.id,
-        ),
+        group,
         ...(alias ? { shellName: alias } : {}),
         ...(github ? { githubUrl: github } : {}),
       });
       await save({
         ...state.workspace,
-        launches: entry
-          ? state.workspace.launches.map((x) => (x.id === entry.id ? item : x))
-          : [...state.workspace.launches, item],
+        launches: placeCard(state.workspace.launches, item),
       });
       onClose();
     } catch (e) {

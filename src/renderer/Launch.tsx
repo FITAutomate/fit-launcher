@@ -18,13 +18,14 @@ import { Actions, Empty, hidePopover } from "./ui";
 import type { Launch, Layout } from "../shared/schema";
 import { shortcutTitle, titleInitials } from "../shared/shortcut-title";
 import {
-  findGroup,
+  followCards,
   groupKey,
   groupName,
   newGroupName,
-  pruneGroupState,
-  recasedGroups,
-  renameGroupState,
+  reconcile,
+  renameBoardGroup,
+  renameTarget,
+  type MyOrder,
 } from "../shared/launch-groups";
 import { assignColors, groupStyle } from "./group-palette";
 import { SHORT_CARD_HEIGHT } from "../shared/board-size";
@@ -43,11 +44,8 @@ import {
   moveGroup,
   orderFromPositions,
   positionsFor,
-  reconcile,
-  renameGroup,
   rows,
   type Grid,
-  type MyOrder,
   type View,
 } from "./launch-layout";
 import { plainError } from "./errors";
@@ -401,18 +399,14 @@ function Board(props: BoardProps) {
     commitLayout(next);
   }
 
-  // The cards changed: bring My order, folds and colours up to date. The
-  // persist effect below writes them. A group its cards renamed only in case
-  // (Add/Edit) keeps its place, fold and colour, as a header rename does.
+  // The cards changed: bring My order, folds and colours up to date (see
+  // followCards). The persist effect below writes them.
   React.useEffect(() => {
-    for (const [from, to] of recasedGroups(
-      order.current.map((section) => section.key),
-      launches.map(groupKey),
-    )) {
-      order.current = renameGroup(order.current, from, to);
-      layout.current = renameGroupState(layout.current, from, to, false);
-    }
-    order.current = reconcile(order.current, launches);
+    const next = followCards(
+      { order: order.current, layout: layout.current },
+      launches,
+    );
+    order.current = next.order;
     // React Flow ends a drag without a stop when the dragged node goes.
     const present = new Set([
       ...launches.map((entry) => entry.id),
@@ -422,12 +416,11 @@ function Board(props: BoardProps) {
       drag.current = null;
       setDragging(null);
     }
-    const pruned = pruneGroupState(layout.current, launches);
     layout.current = {
-      ...pruned,
+      ...next.layout,
       groupColors: assignColors(
         order.current.map((section) => section.key),
-        pruned.groupColors,
+        next.layout.groupColors,
       ),
     };
   }, [state.workspace]);
@@ -572,29 +565,26 @@ function Board(props: BoardProps) {
   }
 
   async function rename(from: string, typed: string) {
-    const to = typed.trim();
-    if (!to || to === from) return;
-    const existing = findGroup(
-      order.current.map((section) => section.key).filter((key) => key !== from),
-      to,
+    const name = renameTarget(
+      order.current.map((section) => section.key),
+      from,
+      typed,
     );
+    if (!name) return;
     if (
-      existing !== undefined &&
-      !confirm(`"${groupName(existing)}" already exists. Join the two groups?`)
+      name.join &&
+      !confirm(`"${groupName(name.to)}" already exists. Join the two groups?`)
     )
       return;
-    const target = existing ?? to;
     const before = { order: order.current, layout: layout.current };
     const ids = order.current.find((section) => section.key === from)!.ids;
-    order.current = renameGroup(order.current, from, target);
-    const next = renameGroupState(
-      layout.current,
-      from,
-      target,
-      existing !== undefined,
-    );
-    persist({ foldedGroups: next.foldedGroups, groupColors: next.groupColors });
-    await regroup(before, ids, target);
+    const next = renameBoardGroup(before, from, name.to);
+    order.current = next.order;
+    persist({
+      foldedGroups: next.layout.foldedGroups,
+      groupColors: next.layout.groupColors,
+    });
+    await regroup(before, ids, name.to);
   }
 
   function arrange() {
