@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_GROUP_NAME } from "./launch-groups";
 export const RootSchema = z.object({
   id: z.string().min(1),
   path: z.string().min(1),
@@ -8,7 +9,7 @@ export const LaunchSchema = z
   .object({
     id: z.string(),
     label: z.string().trim().min(1).max(100),
-    group: z.string().max(80).default("My projects"),
+    group: z.string().max(80).default(DEFAULT_GROUP_NAME),
     rootId: z.string().optional(),
     relativePath: z.string().optional(),
     absolutePath: z.string().optional(),

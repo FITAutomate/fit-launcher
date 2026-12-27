@@ -596,6 +596,116 @@ test("a rename changes every card of the group, and the name of another group jo
   }
 });
 
+test("a folded, coloured group renamed on its header keeps its place, fold and colour, also after a restart", async () => {
+  // Purple is not the colour a new group would get (Alpha blue, Gamma teal).
+  const dir = await profile("rename-folded", CARDS, {
+    layout: { schemaVersion: 1, groupColors: { Beta: "purple" } },
+  });
+  const dialogs: string[] = [];
+  let { app, page } = await open(dir, dialogs);
+  const same = async () => {
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Delta", "Gamma"]);
+    await expect(header(page, "Beta")).toHaveCount(0);
+    await expect(fold(page, "Delta")).toHaveAttribute("aria-expanded", "false");
+    const { groupColors } = (await state(page)).layout;
+    expect(groupColors.Delta).toBe("purple");
+    expect(groupColors).not.toHaveProperty("Beta");
+  };
+  try {
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await fold(page, "Beta").click();
+    await expect(fold(page, "Beta")).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("button", { name: "Rename group Beta" }).click();
+    const name = page.getByLabel("Group name", { exact: true });
+    await name.fill("Delta");
+    await name.press("Enter");
+    await expect.poll(() => groupOf(page, "c")).toBe("Delta");
+    expect(dialogs).toEqual([]);
+    await same();
+    // The cards are written after the layout; restart once both are.
+    await expect
+      .poll(async () => {
+        const { foldedGroups, groupColors } = await savedLayout(dir);
+        return {
+          foldedGroups,
+          Delta: groupColors.Delta,
+          Beta: groupColors.Beta,
+        };
+      })
+      .toEqual({ foldedGroups: ["Delta"], Delta: "purple", Beta: undefined });
+    ({ app, page } = await restart(app, dir));
+    expect(await groupOf(page, "d")).toBe("Delta");
+    await same();
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+// The import reads the file with the PowerShell helper, so this runs on
+// Windows only, like every Electron test here.
+test("a PowerShell import whose category matches a group apart from case joins that group, also after a restart", async () => {
+  const dir = await profile("import-group");
+  const file = path.join(dir, "functions.ps1");
+  await fs.writeFile(
+    file,
+    [
+      "# -- alpha --",
+      `function sample-new { Set-Location -LiteralPath '${dir.replaceAll("'", "''")}' }`,
+      "",
+    ].join("\n"),
+  );
+  let { app, page } = await open(dir);
+  const added = async () =>
+    (await state(page)).workspace.launches.find(
+      (card) => card.shellName === "sample-new",
+    );
+  const same = async () => {
+    expect((await added())?.group).toBe("Alpha");
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await expect(header(page, "alpha")).toHaveCount(0);
+    await expect(fold(page, "Alpha")).toHaveAccessibleName("Alpha, 3 cards");
+  };
+  try {
+    await app.evaluate(({ dialog }, value) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [value],
+      });
+    }, file);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await page
+      .getByRole("button", {
+        name: "Import PowerShell folder shortcuts",
+        exact: true,
+      })
+      .click();
+    await page.getByRole("button", { name: "Choose functions file…" }).click();
+    await page.getByRole("button", { name: "Use these shortcuts" }).click();
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.locator("dialog")).toHaveCount(0);
+    await expect.poll(async () => (await added())?.group).toBe("Alpha");
+    await same();
+    // The layout is written after the workspace; restart once it has.
+    const id = (await added())!.id;
+    await expect
+      .poll(async () => Object.keys((await savedLayout(dir)).positions))
+      .toContain(id);
+    ({ app, page } = await restart(app, dir));
+    await same();
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a search shows matches inside a folded group and leaves the folds alone", async () => {
   const dir = await profile("search");
   const { app, page } = await open(dir);

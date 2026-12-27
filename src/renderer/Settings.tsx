@@ -14,6 +14,7 @@ import {
   type FolderKeys,
 } from "../shared/root-cards";
 import { Help, Modal, type Common } from "./ui";
+import { placeCards } from "../shared/launch-groups";
 import { plainError } from "./errors";
 /** A settings section whose head, and its Help, stay visible while it is closed. */
 function Section({
@@ -434,7 +435,7 @@ export default function Settings({
                         }));
                       setDraft({
                         ...draft,
-                        launches: [...draft.launches, ...additions],
+                        launches: placeCards(draft.launches, additions),
                       });
                       setPreview(null);
                       notify(
