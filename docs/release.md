@@ -7,7 +7,7 @@ The runnable artifact is `out/FIT-Launcher-<version>-windows-x64.zip` plus its `
 1. Update the package version and lockfile intentionally. Keep direct dependency versions exact and action references pinned to commits.
 2. On Windows x64 run `npm ci`, format check, typecheck, unit tests and Electron tests.
 3. Run `npm run make`, `npm run test:portable` and `npm run audit:release`. The assembler only includes `app`, license and instructions, even if local `data` exists alongside the app.
-4. Record the artifact hash, source commit and actual Windows environment. Exercise the quick-task demo with an isolated profile. Never insert personal data into the release.
+4. Record the artifact hash, source commit and actual Windows environment. The packaged app names its build in the footer and in the product version of the exe: the package version, the UTC day of the build and the commit, for example `0.1.0-preview.7+2026-12-27-3b878d3` (`scripts/build-label.cjs`). A pull request check names the head commit of the pull request. Exercise the quick-task demo with an isolated profile. Never insert personal data into the release.
 
 The `Windows checks` workflow repeats the build on pull requests with read-only repository permissions. Pushing a `v<package version>` tag runs `Windows preview release` and creates a **draft prerelease** with ZIP and checksum. The release job alone has content-write permission. Workflow dispatch uses the same package version and refuses to overwrite an existing release.
 

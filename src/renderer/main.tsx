@@ -178,7 +178,9 @@ function App() {
           <i className="status-dot good" />
           Workspace saved locally
         </span>
-        <span>Closing this window keeps Launchpad in the tray</span>
+        <span className="footer-hint">
+          Closing this window keeps Launchpad in the tray
+        </span>
         <span>Windows · {state.version}</span>
       </footer>
       {settings && (
