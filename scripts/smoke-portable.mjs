@@ -40,8 +40,8 @@ const source = path.resolve(
     path.join("out", `FIT-Launcher-${pkg.version}-windows-x64.zip`),
 );
 // Without a ZIP argument, the ZIP is the one this checkout built, so its label
-// must name this commit. A downloaded ZIP can come from another commit.
-const commit = process.argv[2] ? "" : buildLabel.buildCommit();
+// must end with this commit. A downloaded ZIP can come from another commit.
+const labelEnd = process.argv[2] ? "" : "-" + buildLabel.buildCommit();
 const temp = await fs.mkdtemp(path.join(os.tmpdir(), "fit-portable-"));
 const extracted = path.join(temp, "Extracted folder é");
 new AdmZip(source).extractAllTo(extracted);
@@ -67,7 +67,7 @@ const check = async (root, initial = false) => {
     // footer shows it, and the exe has the same text as its product version.
     if (
       !data.version.startsWith(pkg.version + "+") ||
-      !data.version.endsWith("-" + commit)
+      !data.version.endsWith(labelEnd)
     )
       throw Error("The build label does not name its commit: " + data.version);
     await expect(page.locator(".app-footer")).toContainText(
