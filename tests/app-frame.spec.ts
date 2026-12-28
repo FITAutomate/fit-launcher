@@ -215,6 +215,54 @@ test("the header holds every page and tool at the smallest size and wide, each o
   }
 });
 
+test("the footer stays on one line at the smallest size with the label of a packaged build", async () => {
+  const { app, page, dir } = await start();
+  try {
+    const footer = page.locator(".app-footer");
+    const { version } = await page.evaluate(() => window.launcher.state());
+    // `electron .` shows the package version alone. A packaged build adds its
+    // build day and commit (scripts/build-label.cjs), so that text is set here.
+    const label = `Windows · ${version}+2026-12-27-3b878d3`;
+    await footer
+      .locator("span")
+      .last()
+      .evaluate((span, text) => (span.textContent = text), label);
+    const lines = () =>
+      footer.evaluate((bar) => ({
+        fits:
+          bar.scrollWidth <= bar.clientWidth &&
+          bar.scrollHeight <= bar.clientHeight,
+        heights: Array.from(bar.children).map(
+          (x) => (x as HTMLElement).offsetHeight,
+        ),
+        label:
+          (bar.lastElementChild as HTMLElement).scrollWidth <=
+          (bar.lastElementChild as HTMLElement).clientWidth,
+      }));
+    const wide = await lines();
+    expect(wide.fits).toBe(true);
+    // A display scale other than 100% leaves the smallest window a few
+    // pixels wider than MIN_WINDOW, so this does not wait for the exact size.
+    await resize(app, 1, 1);
+    await expect
+      .poll(async () => (await inner(page))[0])
+      .toBeLessThan(MIN_WINDOW.width + 8);
+    const small = await lines();
+    // One line each, as in the wide window, and the label is whole.
+    expect(small.fits).toBe(true);
+    expect(small.heights).toEqual(wide.heights);
+    expect(small.label).toBe(true);
+    await expect(footer).toContainText(label);
+    await expect(footer).toContainText("Workspace saved locally");
+    await page.screenshot({
+      path: `test-results/app-frame-${MIN_WINDOW.width}-footer-label.png`,
+    });
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("the icon bar shows its words while the pointer is over it, and the board keeps its place", async () => {
   const { app, page, dir } = await start();
   try {

@@ -442,6 +442,19 @@ code {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: none;
+  white-space: nowrap;
+}
+/* A packaged build shows its build day and commit after the version. In a
+   narrow window the three texts do not fit, and the tray hint is the one that
+   gets shorter. */
+.app-footer .footer-hint {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .status-dot {
   width: 8px;
