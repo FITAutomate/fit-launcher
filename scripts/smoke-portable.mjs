@@ -5,6 +5,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import AdmZip from "adm-zip";
 import { execFileSync } from "node:child_process";
+import buildLabel from "./build-label.cjs";
 // Lists the IDs of processes whose executable or command line contains `token`
 // (the unique temp folder name), so short and long path forms both match.
 const appPids = (token) =>
@@ -38,6 +39,9 @@ const source = path.resolve(
   process.argv[2] ||
     path.join("out", `FIT-Launcher-${pkg.version}-windows-x64.zip`),
 );
+// Without a ZIP argument, the ZIP is the one this checkout built, so its label
+// must name this commit. A downloaded ZIP can come from another commit.
+const commit = process.argv[2] ? "" : buildLabel.buildCommit();
 const temp = await fs.mkdtemp(path.join(os.tmpdir(), "fit-portable-"));
 const extracted = path.join(temp, "Extracted folder é");
 new AdmZip(source).extractAllTo(extracted);
@@ -59,6 +63,36 @@ const check = async (root, initial = false) => {
     const data = await page.evaluate(() => window.launcher.state());
     if (data.dataDir !== path.join(root, "data"))
       throw Error("Data is tied to the working directory");
+    // The build label: the package version, the build day and the commit. The
+    // footer shows it, and the exe has the same text as its product version.
+    if (
+      !data.version.startsWith(pkg.version + "+") ||
+      !data.version.endsWith("-" + commit)
+    )
+      throw Error("The build label does not name its commit: " + data.version);
+    await expect(page.locator(".app-footer")).toContainText(
+      "Windows · " + data.version,
+    );
+    const productVersion = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "(Get-Item -LiteralPath $env:LABEL_EXE).VersionInfo.ProductVersion",
+      ],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          LABEL_EXE: path.join(root, "app", "FIT Launcher.exe"),
+        },
+      },
+    ).trim();
+    if (productVersion !== data.version)
+      throw Error(
+        `The exe says ${productVersion} and the app says ${data.version}`,
+      );
     if (initial) {
       await expect(
         page.getByRole("heading", { name: "Welcome to Launchpad" }),
