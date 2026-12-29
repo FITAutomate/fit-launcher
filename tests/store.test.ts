@@ -508,35 +508,39 @@ function refuseRenames(rules: Record<string, (n: number) => string | void>) {
   });
   return { calls, restore: () => spy.mockRestore() };
 }
-// Refuses the first `times` renames onto layout.json with EPERM. The save
+// Refuses the first `times` renames onto layout.json with `code`. The save
 // tries a held file 6 times in all, so 5 refusals are within the bound.
-const lockLayout = (times: number) =>
-  refuseRenames({ "layout.json": (n) => (n <= times ? "EPERM" : undefined) });
+const lockLayout = (times: number, code = "EPERM") =>
+  refuseRenames({ "layout.json": (n) => (n <= times ? code : undefined) });
 const temps = async (dir: string) =>
   (await fs.readdir(dir)).filter((f) => f.endsWith(".tmp"));
 
-test("a layout save lands when layout.json is held open for a moment", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-held-layout-"));
-  try {
-    const store = await grouped(dir);
-    const next = { ...store.layout, groupColors: { Beta: "teal" } };
-    const lock = lockLayout(5);
+// Each code a rename onto a held file can be refused with on Windows.
+test.each(["EPERM", "EACCES", "EBUSY"])(
+  "a layout save lands when layout.json is held open for a moment (%s)",
+  async (code) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-held-layout-"));
     try {
-      await store.saveLayout(next);
+      const store = await grouped(dir);
+      const next = { ...store.layout, groupColors: { Beta: "teal" } };
+      const lock = lockLayout(5, code);
+      try {
+        await store.saveLayout(next);
+      } finally {
+        lock.restore();
+      }
+      expect(lock.calls["layout.json"]).toBe(6);
+      const saved = JSON.parse(
+        await fs.readFile(path.join(dir, "layout.json"), "utf8"),
+      );
+      expect(saved.groupColors).toEqual({ Beta: "teal" });
+      expect(store.layout.groupColors).toEqual({ Beta: "teal" });
+      expect(await temps(dir)).toEqual([]);
     } finally {
-      lock.restore();
+      await fs.rm(dir, { recursive: true, force: true });
     }
-    expect(lock.calls["layout.json"]).toBe(6);
-    const saved = JSON.parse(
-      await fs.readFile(path.join(dir, "layout.json"), "utf8"),
-    );
-    expect(saved.groupColors).toEqual({ Beta: "teal" });
-    expect(store.layout.groupColors).toEqual({ Beta: "teal" });
-    expect(await temps(dir)).toEqual([]);
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
-});
+  },
+);
 test("a configuration save lands when layout.json is held open for a moment", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-held-save-"));
   try {
