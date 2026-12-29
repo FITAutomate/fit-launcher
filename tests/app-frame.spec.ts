@@ -10,6 +10,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { MIN_WINDOW } from "../src/shared/board-size";
+import { inner, resize, smallestWindow } from "./smallest-window";
 
 const ICONS = [
   "Launch",
@@ -50,14 +51,6 @@ async function open(dir: string) {
   await expect(page.locator(".repo-card").first()).toBeVisible();
   return { app, page, dir };
 }
-const resize = (app: ElectronApplication, width: number, height: number) =>
-  app.evaluate(
-    ({ BrowserWindow }, [w, h]) =>
-      BrowserWindow.getAllWindows()[0].setContentSize(w, h),
-    [width, height],
-  );
-const inner = (page: Page) =>
-  page.evaluate(() => [window.innerWidth, window.innerHeight]);
 const banner = (page: Page) => page.getByRole("banner");
 const more = (page: Page) =>
   banner(page).getByRole("button", { name: "More", exact: true });
@@ -117,10 +110,7 @@ test("the header holds every page and tool at the smallest size and wide, each o
   try {
     const { version } = await page.evaluate(() => window.launcher.state());
     // Asked for less, the window stops at the smallest size.
-    await resize(app, 1, 1);
-    await expect
-      .poll(() => inner(page))
-      .toEqual([MIN_WINDOW.width, MIN_WINDOW.height]);
+    await smallestWindow(app, page);
     // The name hides, the mark stays, the tools are behind More, Add stays.
     await expect(
       page.locator(".brand-icon .brand-mark").filter({ visible: true }),
@@ -241,12 +231,7 @@ test("the footer stays on one line at the smallest size with the label of a pack
       }));
     const wide = await lines();
     expect(wide.fits).toBe(true);
-    // A display scale other than 100% leaves the smallest window a few
-    // pixels wider than MIN_WINDOW, so this does not wait for the exact size.
-    await resize(app, 1, 1);
-    await expect
-      .poll(async () => (await inner(page))[0])
-      .toBeLessThan(MIN_WINDOW.width + 8);
+    await smallestWindow(app, page);
     const small = await lines();
     // One line each, as in the wide window, and the label is whole.
     expect(small.fits).toBe(true);
@@ -320,8 +305,11 @@ test("from the smallest width up, nothing in the header is cut off, and the tool
   const { app, page, dir } = await start();
   try {
     for (let width = MIN_WINDOW.width; width <= 1600; width += 40) {
-      await resize(app, width, 800);
-      await expect.poll(() => inner(page)).toEqual([width, 800]);
+      if (width === MIN_WINDOW.width) await smallestWindow(app, page);
+      else {
+        await resize(app, width, 800);
+        await expect.poll(() => inner(page)).toEqual([width, 800]);
+      }
       expect(await fits(page), `at ${width}px`).toEqual([]);
       const inline = await banner(page)
         .getByRole("button", { name: "Fit all" })
@@ -338,10 +326,7 @@ test("from the smallest width up, nothing in the header is cut off, and the tool
 test("More holds the board tools, and each works from there", async () => {
   const { app, page, dir } = await start();
   try {
-    await resize(app, MIN_WINDOW.width, MIN_WINDOW.height);
-    await expect
-      .poll(() => inner(page))
-      .toEqual([MIN_WINDOW.width, MIN_WINDOW.height]);
+    const size = await smallestWindow(app, page);
     const tools = banner(page).locator(".header-tools");
     await more(page).click();
     await expect(tools).toBeVisible();
@@ -350,8 +335,8 @@ test("More holds the board tools, and each works from there", async () => {
       await expect(button).toBeVisible();
       const r = (await button.boundingBox())!;
       expect(r.x).toBeGreaterThanOrEqual(0);
-      expect(r.x + r.width).toBeLessThanOrEqual(MIN_WINDOW.width);
-      expect(r.y + r.height).toBeLessThanOrEqual(MIN_WINDOW.height);
+      expect(r.x + r.width).toBeLessThanOrEqual(size.width);
+      expect(r.y + r.height).toBeLessThanOrEqual(size.height);
     }
     await expect(tools.getByLabel("Sort cards")).toBeVisible();
     await page.screenshot({
@@ -398,13 +383,10 @@ test("the pin keeps the smallest window on top until it is pressed again, says s
     icon(page, "Keep on top").locator("svg").innerHTML();
   try {
     // In the smallest window, where the pin is the last room in the bar.
-    await resize(app, 1, 1);
-    await expect
-      .poll(() => inner(page))
-      .toEqual([MIN_WINDOW.width, MIN_WINDOW.height]);
+    const size = await smallestWindow(app, page);
     const pin = icon(page, "Keep on top");
     const r = await box(pin);
-    expect(r.x + r.width).toBeLessThanOrEqual(MIN_WINDOW.width);
+    expect(r.x + r.width).toBeLessThanOrEqual(size.width);
     await expect(pin).toHaveAttribute("aria-pressed", "false");
     const off = await shape(page);
     expect(await onTop(app)).toBe(false);

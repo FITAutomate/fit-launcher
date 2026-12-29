@@ -7,7 +7,7 @@ import {
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MIN_WINDOW } from "../src/shared/board-size";
+import { atSmallest } from "./smallest-window";
 
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -112,6 +112,12 @@ test("a start and a quit with no move and no resize leave the window file as it 
   }
 });
 
+/** The outer size and minimum as they are; whether the inner size is the smallest. */
+const reopened = async (app: ElectronApplication) => {
+  const { outer, content, min } = await sizes(app);
+  return { outer, content: atSmallest(content), min };
+};
+
 test("a window left at the smallest size opens at it again, and a smaller saved size opens at it too", async () => {
   const dir = await profile();
   let { app } = await open(dir);
@@ -127,12 +133,8 @@ test("a window left at the smallest size opens at it again, and a smaller saved 
     await app.close();
     ({ app } = await open(dir));
     await expect
-      .poll(() => sizes(app))
-      .toEqual({
-        outer: min,
-        content: [MIN_WINDOW.width, MIN_WINDOW.height],
-        min,
-      });
+      .poll(() => reopened(app))
+      .toEqual({ outer: min, content: true, min });
     await app.close();
     await fs.writeFile(
       path.join(dir, "window.json"),
@@ -143,12 +145,8 @@ test("a window left at the smallest size opens at it again, and a smaller saved 
     );
     ({ app } = await open(dir));
     await expect
-      .poll(() => sizes(app))
-      .toEqual({
-        outer: min,
-        content: [MIN_WINDOW.width, MIN_WINDOW.height],
-        min,
-      });
+      .poll(() => reopened(app))
+      .toEqual({ outer: min, content: true, min });
   } finally {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });

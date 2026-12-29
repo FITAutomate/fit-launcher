@@ -7,7 +7,7 @@ import {
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MIN_WINDOW } from "../src/shared/board-size";
+import { smallestWindow } from "./smallest-window";
 
 const help = (page: Page, topic: string) =>
   page.getByRole("button", { name: `Help: ${topic}`, exact: true });
@@ -130,14 +130,7 @@ test("Help opens in place beside each setting, even on a closed section, and cha
     expect((await fs.readFile(file)).equals(before)).toBe(true);
 
     // The smallest window: the note wraps inside the dialog.
-    await app.evaluate(
-      ({ BrowserWindow }, [w, h]) =>
-        BrowserWindow.getAllWindows()[0].setContentSize(w, h),
-      [MIN_WINDOW.width, MIN_WINDOW.height],
-    );
-    await expect
-      .poll(() => page.evaluate(() => window.innerWidth))
-      .toBeLessThanOrEqual(MIN_WINDOW.width);
+    await smallestWindow(app, page);
     await help(page, "Portable profile import / export").click();
     const portableNote = page.getByText(
       "Export saves your directories, cards, layout and port list in one file.",
