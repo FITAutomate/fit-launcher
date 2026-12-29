@@ -568,17 +568,39 @@ for (const file of profileFiles)
   test(`a ${file} that cannot be opened at all starts new, and no save replaces it`, async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-unopenable-"));
     try {
-      // A folder in place of the file: it is there, but has no bytes to copy.
-      await fs.mkdir(path.join(dir, file));
-      const store = new Store(dir);
-      await store.init();
+      // The file is there, but the system refuses to open it, as Windows
+      // does for a file another program holds locked.
+      const location = path.join(dir, file);
+      const original = "fixture bytes Launchpad may not open";
+      await fs.writeFile(location, original);
+      const read = fs.readFile;
+      const denied = vi
+        .spyOn(fs, "readFile")
+        .mockImplementation(((
+          target: Parameters<typeof read>[0],
+          ...rest: unknown[]
+        ) =>
+          target === location
+            ? Promise.reject(
+                Object.assign(new Error("fixture denied"), { code: "EACCES" }),
+              )
+            : (read as (...a: unknown[]) => unknown)(
+                target,
+                ...rest,
+              )) as typeof read);
       const message =
         `Launchpad could not open ${file}, so it started with a new one. ` +
         "The file is left as it is, and Launchpad saves nothing over it " +
         "while it cannot open it.";
-      expect(store.warnings).toEqual([message]);
-      await expect(firstSave[file](store)).rejects.toThrow();
-      expect((await fs.stat(path.join(dir, file))).isDirectory()).toBe(true);
+      const store = new Store(dir);
+      try {
+        await store.init();
+        expect(store.warnings).toEqual([message]);
+        await expect(firstSave[file](store)).rejects.toThrow("fixture denied");
+      } finally {
+        denied.mockRestore();
+      }
+      expect(await fs.readFile(location, "utf8")).toBe(original);
       expect(store.warnings).toEqual([message]);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
