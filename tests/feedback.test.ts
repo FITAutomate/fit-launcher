@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import { feedbackIssueUrl } from "../src/main/feedback";
-import { feedbackError, feedbackErrors } from "../src/renderer/Feedback";
+import { feedbackError } from "../src/renderer/Feedback";
 
 const environment = {
   version: "0.1.0-preview.3",
@@ -60,9 +60,6 @@ test("the form picks its sentence by the case it gets back, never by the words o
     environment,
   );
   expect(await feedbackError(async () => long)).toBe(tooLong);
-  expect(
-    await feedbackError(async () => ({ ok: false, kind: "too-long" })),
-  ).toBe(feedbackErrors["too-long"]);
   expect(await feedbackError(async () => ({ ok: true }))).toBe("");
   for (const rejection of [
     "Feedback is too long for a GitHub link.",
