@@ -33,3 +33,5 @@ export const FeedbackSchema = z
   })
   .strict();
 export type FeedbackInput = z.infer<typeof FeedbackSchema>;
+/** What the feedback operation gives back: the issue opened, or the case it could not. */
+export type FeedbackResult = { ok: true } | { ok: false; kind: "too-long" };

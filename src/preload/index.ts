@@ -1,7 +1,9 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { Bridge } from "../shared/bridge";
-const request = (op: string, ...args: unknown[]) =>
-  ipcRenderer.invoke("launcher", op, ...args);
+import { plainRequest } from "./request";
+const request = plainRequest((op, ...args) =>
+  ipcRenderer.invoke("launcher", op, ...args),
+);
 const bridge: Bridge = {
   state: () => request("state"),
   save: (...a) => request("save", ...a),
