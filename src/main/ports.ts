@@ -10,8 +10,12 @@ import {
   type Listener,
   type PortSnapshot,
   type PortAssignment,
+  type ReadSnapshot,
   type ScanState,
+  type ShownListener,
+  type UnreadSnapshot,
 } from "../shared/schema";
+import { governed, told } from "../shared/port-view";
 import { HELPER_TIMEOUT_MS } from "./windows";
 const normalized = (value: string) =>
   value.replaceAll("/", "\\").replace(/\\$/, "").toLowerCase();
@@ -19,25 +23,36 @@ export function reconcile(
   listeners: Listener[],
   sources: { registry: Registry; origin: string; readOnly: boolean }[],
   selfPid: number,
-): PortSnapshot {
-  const ranges: PortSnapshot["ranges"] = {};
-  const assignments: PortAssignment[] = [];
-  for (const source of sources) {
+  /** Whether an assignment's folder exists; portModel reads the disk first. */
+  exists: (path: string) => boolean = () => true,
+): ReadSnapshot {
+  const ranges: ReadSnapshot["ranges"] = {};
+  for (const source of sources)
     for (const [name, range] of Object.entries(source.registry.ranges))
       ranges[source.origin + " / " + name] = {
         ...range,
         origin: source.origin,
         name,
       };
+  const claims = {
+    assignments: sources.flatMap((x) => x.registry.assignments),
+    ranges,
+  };
+  const shown: ShownListener[] = listeners.map((x) => ({
+    ...x,
+    stoppable: governed(x, claims, selfPid),
+  }));
+  const assignments: PortAssignment[] = [];
+  for (const source of sources) {
     for (const row of source.registry.assignments) {
-      const owners = listeners.filter((x) => x.port === row.default_port);
+      const owners = shown.filter((x) => x.port === row.default_port);
       assignments.push({
         ...row,
         origin: source.origin,
         readOnly: source.readOnly,
         listening: owners.length > 0,
         owners,
-        pathExists: true,
+        pathExists: row.path ? exists(row.path) : true,
         verified: owners.length ? "unknown" : "down",
         actualRepo: "",
         conflict: false,
@@ -79,29 +94,31 @@ export function reconcile(
         item.verified = "match";
     }
   }
-  const systems = listeners.filter((x) => x.protected || x.pid === selfPid);
-  const other = listeners.filter(
+  const systems = shown.filter((x) => x.protected || x.pid === selfPid);
+  const other = shown.filter(
     (x) =>
       !systems.includes(x) &&
       !assignments.some((a) => a.default_port === x.port),
   );
   const inRange = (p: number) =>
     Object.values(ranges).some((r) => p >= r.start && p <= r.end);
+  assignments.sort(
+    (a, b) =>
+      Number(b.listening) - Number(a.listening) ||
+      a.path.localeCompare(b.path) ||
+      a.default_port - b.default_port,
+  );
   return {
     scan: { state: "read" },
     at: new Date().toISOString(),
-    listeners,
-    assignments: assignments.sort(
-      (a, b) =>
-        Number(b.listening) - Number(a.listening) ||
-        a.path.localeCompare(b.path) ||
-        a.default_port - b.default_port,
-    ),
+    listeners: shown,
+    assignments,
     ranges,
-    drift: other.filter((x) => inRange(x.port)),
+    unassignedInRange: other.filter((x) => inRange(x.port)),
     systems,
     observed: other.filter((x) => !inRange(x.port)),
     errors: [],
+    ...told({ assignments, listeners: shown, systems, ranges }),
   };
 }
 /**
@@ -180,12 +197,34 @@ export function stopFailure(e: unknown, step: "list" | "stop") {
     ? `${limit} to stop the process, so Launchpad stopped waiting. The process may or may not have stopped; the list shows what is running now.`
     : "Windows could not stop the process. Details are in the app log.";
 }
+/**
+ * The snapshot the Ports page is told. Without a read of Windows it holds the
+ * registry alone: no Windows fact is copied into it.
+ */
+export function portModel(
+  scan: Extract<Scan, { state: "read" }>,
+  local: Registry,
+  external: string,
+  selfPid: number,
+): Promise<ReadSnapshot>;
+export function portModel(
+  scan: Exclude<Scan, { state: "read" }>,
+  local: Registry,
+  external: string,
+  selfPid: number,
+): Promise<UnreadSnapshot>;
+export function portModel(
+  scan: Scan,
+  local: Registry,
+  external: string,
+  selfPid: number,
+): Promise<PortSnapshot>;
 export async function portModel(
   scan: Scan,
   local: Registry,
   external: string,
   selfPid: number,
-) {
+): Promise<PortSnapshot> {
   const sources = [
     { registry: local, origin: "Local registry", readOnly: false },
   ];
@@ -201,39 +240,50 @@ export async function portModel(
     } catch (e) {
       errors.push("Connected registry: " + String(e));
     }
+  const folders = [
+    ...new Set(
+      sources.flatMap((x) => x.registry.assignments.map((a) => a.path)),
+    ),
+  ].filter(Boolean);
+  const found = new Map(
+    await Promise.all(
+      folders.map(
+        async (folder) =>
+          [
+            folder,
+            await fs.stat(folder).then(
+              (x) => x.isDirectory(),
+              () => false,
+            ),
+          ] as const,
+      ),
+    ),
+  );
   const model = reconcile(
     scan.state === "read" ? scan.listeners : [],
     sources,
     selfPid,
+    (folder) => found.get(folder) ?? false,
   );
-  model.scan =
-    scan.state === "failed"
-      ? { state: "failed", message: scan.message }
-      : { state: scan.state };
-  for (const a of model.assignments) {
-    if (a.path)
-      a.pathExists = await fs.stat(a.path).then(
-        (x) => x.isDirectory(),
-        () => false,
-      );
-  }
   model.errors = errors;
-  return model;
-}
-export function governed(
-  listener: Listener,
-  model: PortSnapshot,
-  selfPid: number,
-) {
-  return (
-    !listener.protected &&
-    listener.pid !== selfPid &&
-    !!listener.created &&
-    (model.assignments.some((a) => a.default_port === listener.port) ||
-      Object.values(model.ranges).some(
-        (r) => listener.port >= r.start && listener.port <= r.end,
-      ))
-  );
+  if (scan.state === "read") return model;
+  return {
+    scan:
+      scan.state === "failed"
+        ? { state: "failed", message: scan.message }
+        : { state: scan.state },
+    at: model.at,
+    ranges: model.ranges,
+    errors: model.errors,
+    review: model.review,
+    assignments: model.assignments.map(
+      ({ listening, owners, verified, actualRepo, ...registered }) =>
+        registered,
+    ),
+    counts: Object.fromEntries(
+      Object.entries(model.counts).map(([key, { known }]) => [key, { known }]),
+    ),
+  };
 }
 /** The confirm box Stop shows: the Electron message box options it uses. */
 export type StopConfirm = {
@@ -260,7 +310,9 @@ export function createStop({
   selfPid,
 }: {
   scans: { read(fresh: boolean): Promise<Listener[]>; invalidate(): void };
-  model: (listeners: Listener[]) => Promise<PortSnapshot>;
+  model: (
+    listeners: Listener[],
+  ) => Promise<Pick<PortSnapshot, "assignments" | "ranges">>;
   confirm: (options: StopConfirm) => Promise<{ response: number }>;
   runHelper: (args: string[]) => Promise<{ ok: boolean; message?: string }>;
   log: (message: string) => Promise<void>;

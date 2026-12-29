@@ -72,11 +72,11 @@ test("UI Stop reaches production helper; stale/reused owner and protected identi
     await expect(
       page.locator(".port-detail").getByRole("button", { name: "Stop…" }),
     ).toBeVisible();
-    const observed = await page.evaluate(
-      async (port) =>
-        (await window.launcher.ports()).listeners.find((x) => x.port === port)!,
-      original.port,
-    );
+    const observed = await page.evaluate(async (port) => {
+      const s = await window.launcher.ports();
+      if (!("listeners" in s)) throw Error("Windows was not read");
+      return s.listeners.find((x) => x.port === port)!;
+    }, original.port);
     expect(observed.pid).toBe(original.child.pid);
     await expect(
       windowsHelper(path.resolve("resources"), "stop-port.ps1", [
@@ -188,6 +188,7 @@ test("UI Stop reaches production helper; stale/reused owner and protected identi
     expect(missing).not.toBe("");
     const system = await page.evaluate(async () => {
       const s = await window.launcher.ports();
+      if (!("systems" in s)) throw Error("Windows was not read");
       return s.systems.find((x) => x.created) || null;
     });
     if (system) {
@@ -227,11 +228,11 @@ test("owner replacement during confirmation is refused by the production helper"
         state.revision,
       );
     }, original.port);
-    const observed = await page.evaluate(
-      async (port) =>
-        (await window.launcher.ports()).listeners.find((x) => x.port === port)!,
-      original.port,
-    );
+    const observed = await page.evaluate(async (port) => {
+      const s = await window.launcher.ports();
+      if (!("listeners" in s)) throw Error("Windows was not read");
+      return s.listeners.find((x) => x.port === port)!;
+    }, original.port);
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = () =>
         new Promise((resolve) => {
@@ -282,11 +283,11 @@ test("expired Stop confirmation leaves the fixture process alive", async () => {
         state.revision,
       );
     }, fixture.port);
-    const row = await page.evaluate(
-      async (port) =>
-        (await window.launcher.ports()).listeners.find((x) => x.port === port)!,
-      fixture.port,
-    );
+    const row = await page.evaluate(async (port) => {
+      const s = await window.launcher.ports();
+      if (!("listeners" in s)) throw Error("Windows was not read");
+      return s.listeners.find((x) => x.port === port)!;
+    }, fixture.port);
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = async () => {
         await new Promise((resolve) => setTimeout(resolve, 16000));

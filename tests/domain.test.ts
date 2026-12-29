@@ -7,11 +7,11 @@ import { dataLocation, resolveLaunch } from "../src/main/paths";
 import {
   reconcile,
   portModel,
-  governed,
   readConnected,
   scanFailure,
   stopFailure,
 } from "../src/main/ports";
+import { governed } from "../src/shared/port-view";
 import {
   newWorkspace,
   newRegistry,
@@ -211,13 +211,39 @@ test("ports keep unknowns neutral, system services protected and range drift act
     999,
   );
   expect(model.systems.map((x) => x.port)).toEqual([5040]);
-  expect(model.drift.map((x) => x.port)).toEqual([5101]);
+  expect(model.unassignedInRange.map((x) => x.port)).toEqual([5101]);
   expect(model.observed.map((x) => x.port)).toEqual([6000]);
   expect(governed(rows[0], model, 999)).toBe(false);
   expect(governed(rows[1], model, 999)).toBe(true);
   expect(governed(rows[2], model, 999)).toBe(false);
   expect(governed({ ...rows[1], created: "" }, model, 999)).toBe(false);
 });
+test("a snapshot range carries its registry and key, and the key stays its identity", () => {
+  const model = reconcile(
+    [],
+    [
+      {
+        registry: {
+          ranges: { web_apps: { start: 4300, end: 4399, note: "Web apps" } },
+          assignments: [],
+        },
+        origin: "C:\\fixtures\\registry\\local-dev-ports.yaml",
+        readOnly: true,
+      },
+    ],
+    1,
+  );
+  expect(model.ranges).toEqual({
+    "C:\\fixtures\\registry\\local-dev-ports.yaml / web_apps": {
+      start: 4300,
+      end: 4399,
+      note: "Web apps",
+      origin: "C:\\fixtures\\registry\\local-dev-ports.yaml",
+      name: "web_apps",
+    },
+  });
+});
+
 test("reconciliation preserves status, all owners, conflicts, longest folder match and live-first order", () => {
   const registry = newRegistry();
   registry.assignments = [
@@ -367,13 +393,21 @@ test("without a scan the model keeps the registry and holds no Windows fact", as
   expect(result.scan).toEqual({ state: "failed", message: "fixture message" });
   expect(result.assignments.map((x) => x.repo)).toEqual(["local"]);
   expect(Object.keys(result.ranges)).toHaveLength(1);
-  for (const facts of [
-    result.listeners,
-    result.systems,
-    result.drift,
-    result.observed,
+  for (const fact of [
+    "listeners",
+    "systems",
+    "unassignedInRange",
+    "observed",
+    "cells",
+    "summary",
   ])
-    expect(facts).toEqual([]);
+    expect(fact in result).toBe(false);
+  for (const row of result.assignments)
+    for (const fact of ["listening", "owners", "verified", "actualRepo"])
+      expect(fact in row).toBe(false);
+  expect(result.counts).toEqual({ "Local registry / fixture": { known: 1 } });
+  // @ts-expect-error A Windows fact cannot be read from a snapshot that did not read Windows
+  void result.listeners;
   expect(
     (await portModel({ state: "reading" }, registry, "", 999)).scan,
   ).toEqual({ state: "reading" });
