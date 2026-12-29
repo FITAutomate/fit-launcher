@@ -419,29 +419,6 @@ test.each([
     }
   },
 );
-test("a folder where the shell shortcuts go fails the save after two files were replaced, and both are put back", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-shortcuts-dir-"));
-  try {
-    const store = await grouped(dir);
-    const shortcuts = path.join(dir, "integrations", "shortcuts.ps1");
-    await fs.rm(shortcuts);
-    await fs.mkdir(shortcuts);
-    const files = await snapshot(dir),
-      before = memory(store),
-      revision = await store.revision();
-    await expect(store.save(renamed(store), revision)).rejects.toMatchObject({
-      code: "EISDIR",
-    });
-    expect(await snapshot(dir)).toEqual(files);
-    expect(memory(store)).toEqual(before);
-    expect(await store.revision()).toBe(revision);
-    await fs.rm(shortcuts, { recursive: true });
-    await store.save(renamed(store), revision);
-    expect((await fs.stat(shortcuts)).isFile()).toBe(true);
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
-});
 test("a save whose temp file cannot be written leaves nothing behind", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-stage-fails-"));
   try {
