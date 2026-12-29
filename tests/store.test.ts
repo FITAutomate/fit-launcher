@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Store } from "../src/main/store";
 import { validateTransfer } from "../src/main/profile";
+import { newLayout, newRegistry } from "../src/shared/schema";
 import {
   WINDOW_FILE,
   readWindowState,
@@ -482,6 +483,107 @@ test("when a file cannot be put back either, its backup is kept and the next sav
     await expect(store.save(renamed(store), revision)).rejects.toThrow(
       "changed",
     );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+// A profile file that cannot be read is copied to backups/ at start, before
+// any save can replace it, and the message names the file and the copy.
+for (const [file, firstSave] of [
+  [
+    "workspace.json",
+    async (store: Store) =>
+      store.save(
+        { ...store.workspace, setupComplete: true },
+        await store.revision(),
+      ),
+  ],
+  ["layout.json", (store: Store) => store.saveLayout(newLayout())],
+  [
+    "registry.yaml",
+    async (store: Store) =>
+      store.saveRegistry(newRegistry(), await store.revision()),
+  ],
+] as const)
+  test(`an unreadable ${file} is copied at start, and the copy outlives the first save`, async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-unreadable-"));
+    try {
+      const broken = "{broken: [";
+      await fs.writeFile(path.join(dir, file), broken);
+      const store = new Store(dir);
+      await store.init();
+      const kept = await fs.readdir(path.join(dir, "backups"));
+      expect(kept).toHaveLength(1);
+      expect(kept[0].startsWith(file + ".")).toBe(true);
+      expect(kept[0].endsWith(".bak")).toBe(true);
+      const copy = path.join(dir, "backups", kept[0]);
+      const message =
+        `Launchpad could not read ${file}, so it started with a new one. ` +
+        `A copy of the file it could not read is kept at ${copy}.`;
+      expect(store.warnings).toEqual([message]);
+      expect(await fs.readFile(copy, "utf8")).toBe(broken);
+      expect(await fs.readFile(path.join(dir, file), "utf8")).toBe(broken);
+      await firstSave(store);
+      expect(await fs.readFile(path.join(dir, file), "utf8")).not.toBe(broken);
+      expect(await fs.readFile(copy, "utf8")).toBe(broken);
+      expect(store.warnings).toEqual([message]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+for (const [file, firstSave] of [
+  [
+    "workspace.json",
+    async (store: Store) => store.save(store.workspace, await store.revision()),
+  ],
+  [
+    "registry.yaml",
+    async (store: Store) =>
+      store.saveRegistry(store.registry, await store.revision()),
+  ],
+] as const)
+  test(`a ${file} changed outside Launchpad that cannot be read keeps the settings, and a save copies it first`, async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-outside-"));
+    try {
+      const store = new Store(dir);
+      await store.init();
+      const workspace = { ...store.workspace, setupComplete: true };
+      await store.save(workspace, await store.revision());
+      const registry = store.registry;
+      const before = await fs.readdir(path.join(dir, "backups"));
+      const broken = "{broken: [";
+      await fs.writeFile(path.join(dir, file), broken);
+      await store.refresh();
+      await store.refresh();
+      expect(store.warnings).toEqual([
+        `${file} was changed outside Launchpad, and Launchpad cannot read it. ` +
+          "Launchpad keeps using the settings it had. When you save, Launchpad " +
+          `writes them over ${file} and first keeps a copy of the changed file ` +
+          `in ${path.join(dir, "backups")}.`,
+      ]);
+      expect(store.workspace).toEqual(workspace);
+      expect(store.registry).toEqual(registry);
+      await firstSave(store);
+      const kept = (await fs.readdir(path.join(dir, "backups"))).filter(
+        (f) => !before.includes(f) && f.startsWith(file + "."),
+      );
+      expect(kept).toHaveLength(1);
+      expect(
+        await fs.readFile(path.join(dir, "backups", kept[0]), "utf8"),
+      ).toBe(broken);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+test("a profile file that cannot be opened at all stops the start and is left alone", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-unopenable-"));
+  try {
+    // A directory in place of the file: it exists, but has no bytes to copy.
+    await fs.mkdir(path.join(dir, "workspace.json"));
+    await expect(new Store(dir).init()).rejects.toThrow();
+    expect(
+      (await fs.stat(path.join(dir, "workspace.json"))).isDirectory(),
+    ).toBe(true);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
