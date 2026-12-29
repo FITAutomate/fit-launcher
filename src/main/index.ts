@@ -314,14 +314,14 @@ else {
           try {
             if (op === "state") return await state();
             if (op === "feedback") {
-              await shell.openExternal(
-                feedbackIssueUrl(args[0], {
-                  version: app.getVersion(),
-                  windows: os.release(),
-                  arch: process.arch,
-                }),
-              );
-              return;
+              const issue = feedbackIssueUrl(args[0], {
+                version: app.getVersion(),
+                windows: os.release(),
+                arch: process.arch,
+              });
+              if (!issue.ok) return issue;
+              await shell.openExternal(issue.url);
+              return { ok: true };
             }
             if (op === "save") {
               await store.save(

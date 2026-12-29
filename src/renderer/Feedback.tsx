@@ -4,8 +4,29 @@ import {
   feedbackAreas,
   feedbackImpacts,
   type FeedbackInput,
+  type FeedbackResult,
 } from "../shared/feedback";
 import { Modal } from "./ui";
+
+/** The two sentences the form can show, by case. */
+export const feedbackErrors = {
+  "too-long":
+    "Feedback is too long for a GitHub link. Use a shorter summary; you can add more details on GitHub before submitting.",
+  "browser-failed":
+    "Could not open your browser. Your feedback is still here; please try again.",
+};
+
+/** The sentence for a send: none when it opened, else the one for its case. A rejection is never read. */
+export async function feedbackError(
+  send: () => Promise<FeedbackResult>,
+): Promise<string> {
+  try {
+    const result = await send();
+    return result.ok ? "" : feedbackErrors[result.kind];
+  } catch {
+    return feedbackErrors["browser-failed"];
+  }
+}
 
 export default function Feedback({
   where,
@@ -29,15 +50,9 @@ export default function Feedback({
     setBusy(true);
     setError("");
     try {
-      await window.launcher.feedback(value);
-      onClose();
-    } catch (error) {
-      // Matched, not shown: the person sees one of the two sentences below.
-      setError(
-        String(error).includes("Feedback is too long")
-          ? "Feedback is too long for a GitHub link. Use a shorter summary; you can add more details on GitHub before submitting."
-          : "Could not open your browser. Your feedback is still here; please try again.",
-      );
+      const text = await feedbackError(() => window.launcher.feedback(value));
+      if (text) setError(text);
+      else onClose();
     } finally {
       setBusy(false);
     }

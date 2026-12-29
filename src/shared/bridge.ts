@@ -9,7 +9,7 @@ import type {
   Action,
   Listener,
 } from "./schema";
-import type { FeedbackInput } from "./feedback";
+import type { FeedbackInput, FeedbackResult } from "./feedback";
 import type {
   GuideGit,
   GuideCheck,
@@ -18,6 +18,7 @@ import type {
   GuideReady,
   GuidePage,
 } from "./guide";
+/** A failed operation rejects with its plain message as a string, never with an Error (see `src/preload/request.ts`). */
 export interface Bridge {
   state(): Promise<AppState>;
   save(workspace: Workspace, revision: string): Promise<AppState>;
@@ -38,7 +39,7 @@ export interface Bridge {
   importConfig(): Promise<{ summary: string } | null>;
   applyImport(): Promise<AppState>;
   startup(enabled: boolean): Promise<AppState>;
-  feedback(input: FeedbackInput): Promise<void>;
+  feedback(input: FeedbackInput): Promise<FeedbackResult>;
   quit(): Promise<void>;
   /** Keeps the window above other windows; gives the state it is now in. Not stored: off at every start. */
   keepOnTop(enabled: boolean): Promise<boolean>;

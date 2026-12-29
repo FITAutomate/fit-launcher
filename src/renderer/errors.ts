@@ -1,11 +1,9 @@
 /**
- * An error as the page shows it: without Electron's IPC wrapper and without
- * the leading "Error: " type prefix, whether the main process or the page
- * itself threw it. Only one prefix goes, so a message's own text stays whole.
+ * Any caught value as the page shows it. A bridge operation already rejects
+ * with plain text (see `src/preload/request.ts`), which passes through as it
+ * is. An Error the page throws itself loses its "Error: " type prefix, and
+ * only that one prefix, so a message's own text stays whole.
  */
 export function plainError(e: unknown) {
-  return String(e).replace(
-    /^Error: (?:Error invoking remote method '[^']*': (?:Error: )?)?/,
-    "",
-  );
+  return e instanceof Error ? String(e).replace(/^Error: /, "") : String(e);
 }
