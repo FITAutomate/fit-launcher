@@ -487,24 +487,21 @@ test("when a file cannot be put back either, its backup is kept and the next sav
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+// The first save the app makes for each profile file.
+const firstSave = {
+  "workspace.json": async (store: Store) =>
+    store.save(
+      { ...store.workspace, setupComplete: true },
+      await store.revision(),
+    ),
+  "layout.json": (store: Store) => store.saveLayout(newLayout()),
+  "registry.yaml": async (store: Store) =>
+    store.saveRegistry(newRegistry(), await store.revision()),
+};
+const profileFiles = Object.keys(firstSave) as (keyof typeof firstSave)[];
 // A profile file that cannot be read is copied to backups/ at start, before
 // any save can replace it, and the message names the file and the copy.
-for (const [file, firstSave] of [
-  [
-    "workspace.json",
-    async (store: Store) =>
-      store.save(
-        { ...store.workspace, setupComplete: true },
-        await store.revision(),
-      ),
-  ],
-  ["layout.json", (store: Store) => store.saveLayout(newLayout())],
-  [
-    "registry.yaml",
-    async (store: Store) =>
-      store.saveRegistry(newRegistry(), await store.revision()),
-  ],
-] as const)
+for (const file of profileFiles)
   test(`an unreadable ${file} is copied at start, and the copy outlives the first save`, async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-unreadable-"));
     try {
@@ -523,7 +520,7 @@ for (const [file, firstSave] of [
       expect(store.warnings).toEqual([message]);
       expect(await fs.readFile(copy, "utf8")).toBe(broken);
       expect(await fs.readFile(path.join(dir, file), "utf8")).toBe(broken);
-      await firstSave(store);
+      await firstSave[file](store);
       expect(await fs.readFile(path.join(dir, file), "utf8")).not.toBe(broken);
       expect(await fs.readFile(copy, "utf8")).toBe(broken);
       expect(store.warnings).toEqual([message]);
@@ -531,17 +528,7 @@ for (const [file, firstSave] of [
       await fs.rm(dir, { recursive: true, force: true });
     }
   });
-for (const [file, firstSave] of [
-  [
-    "workspace.json",
-    async (store: Store) => store.save(store.workspace, await store.revision()),
-  ],
-  [
-    "registry.yaml",
-    async (store: Store) =>
-      store.saveRegistry(store.registry, await store.revision()),
-  ],
-] as const)
+for (const file of ["workspace.json", "registry.yaml"] as const)
   test(`a ${file} changed outside Launchpad that cannot be read keeps the settings, and a save copies it first`, async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-outside-"));
     try {
@@ -563,7 +550,9 @@ for (const [file, firstSave] of [
       ]);
       expect(store.workspace).toEqual(workspace);
       expect(store.registry).toEqual(registry);
-      await firstSave(store);
+      await firstSave[file](store);
+      // The file is replaced now, so the warning about it is gone.
+      expect(store.warnings).toEqual([]);
       const kept = (await fs.readdir(path.join(dir, "backups"))).filter(
         (f) => !before.includes(f) && f.startsWith(file + "."),
       );
@@ -575,16 +564,23 @@ for (const [file, firstSave] of [
       await fs.rm(dir, { recursive: true, force: true });
     }
   });
-test("a profile file that cannot be opened at all stops the start and is left alone", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-unopenable-"));
-  try {
-    // A directory in place of the file: it exists, but has no bytes to copy.
-    await fs.mkdir(path.join(dir, "workspace.json"));
-    await expect(new Store(dir).init()).rejects.toThrow();
-    expect(
-      (await fs.stat(path.join(dir, "workspace.json"))).isDirectory(),
-    ).toBe(true);
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
-});
+for (const file of profileFiles)
+  test(`a ${file} that cannot be opened at all starts new, and no save replaces it`, async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-unopenable-"));
+    try {
+      // A folder in place of the file: it is there, but has no bytes to copy.
+      await fs.mkdir(path.join(dir, file));
+      const store = new Store(dir);
+      await store.init();
+      const message =
+        `Launchpad could not open ${file}, so it started with a new one. ` +
+        "The file is left as it is, and Launchpad saves nothing over it " +
+        "while it cannot open it.";
+      expect(store.warnings).toEqual([message]);
+      await expect(firstSave[file](store)).rejects.toThrow();
+      expect((await fs.stat(path.join(dir, file))).isDirectory()).toBe(true);
+      expect(store.warnings).toEqual([message]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });

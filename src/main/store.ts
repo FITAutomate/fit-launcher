@@ -53,14 +53,22 @@ export class Store {
       ["layout.json", LayoutSchema, "layout"],
       ["registry.yaml", RegistrySchema, "registry"],
     ] as const) {
-      // A file that is there but cannot be opened has no bytes to copy, so
-      // its error stops the start before anything can replace it.
-      const bytes = await fs.readFile(path.join(this.dir, file)).catch((e) => {
-        if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw e;
-      });
-      if (bytes === null) {
-        await this.commit([this.entry(file, this[key])]);
+      let bytes: Buffer;
+      try {
+        bytes = await fs.readFile(path.join(this.dir, file));
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT")
+          await this.commit([this.entry(file, this[key])]);
+        else {
+          // No bytes to copy. commit reads a file before it replaces it, so
+          // a save fails while this one cannot be opened.
+          this.warnings.push(
+            `Launchpad could not open ${file}, so it started with a new one. ` +
+              "The file is left as it is, and Launchpad saves nothing over it " +
+              "while it cannot open it.",
+          );
+          await this.log(`${file}: ${String(e)}`);
+        }
         continue;
       }
       try {
@@ -111,16 +119,17 @@ export class Store {
         this.workspace = workspace;
         this.registry = registry;
         this.warnings = [];
-      } else
-        this.warnings = failures.map(
-          (file) =>
-            `${file} was changed outside Launchpad, and Launchpad cannot read it. ` +
-            "Launchpad keeps using the settings it had. When you save, Launchpad " +
-            `writes them over ${file} and first keeps a copy of the changed file ` +
-            `in ${path.join(this.dir, "backups")}.`,
-        );
+      } else this.warnings = failures.map((file) => this.outsideWarning(file));
       this.loadedRevision = current;
     });
+  }
+  private outsideWarning(file: string) {
+    return (
+      `${file} was changed outside Launchpad, and Launchpad cannot read it. ` +
+      "Launchpad keeps using the settings it had. When you save, Launchpad " +
+      `writes them over ${file} and first keeps a copy of the changed file ` +
+      `in ${path.join(this.dir, "backups")}.`
+    );
   }
   async revision() {
     const parts = await Promise.all(
@@ -208,6 +217,10 @@ export class Store {
       )
     )
       this.loadedRevision = await this.revision();
+    // A save has replaced the file such a warning is about; it no longer holds.
+    this.warnings = this.warnings.filter(
+      (w) => !entries.some((x) => w === this.outsideWarning(x.file)),
+    );
   }
   private serialize<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.queue.then(fn);
