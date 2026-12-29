@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   AssignmentSchema,
   ConnectedRegistrySchema,
@@ -234,4 +234,117 @@ export function governed(
         (r) => listener.port >= r.start && listener.port <= r.end,
       ))
   );
+}
+/** The confirm box Stop shows: the Electron message box options it uses. */
+export type StopConfirm = {
+  type: "warning";
+  buttons: string[];
+  defaultId: number;
+  cancelId: number;
+  title: string;
+  message: string;
+  detail: string;
+};
+/**
+ * Stop on the Ports page: every safety check, in order, before the helper
+ * ends a process. The caller passes Electron, Windows and the app log in, so
+ * a test reaches each check without them.
+ */
+export function createStop({
+  scans,
+  model,
+  confirm,
+  runHelper,
+  log,
+  now = Date.now,
+  selfPid,
+}: {
+  scans: { read(fresh: boolean): Promise<Listener[]>; invalidate(): void };
+  model: (listeners: Listener[]) => Promise<PortSnapshot>;
+  confirm: (options: StopConfirm) => Promise<{ response: number }>;
+  runHelper: (args: string[]) => Promise<{ ok: boolean; message?: string }>;
+  log: (message: string) => Promise<void>;
+  now?: () => number;
+  selfPid: number;
+}) {
+  return async (request: unknown): Promise<boolean> => {
+    const target = z
+      .object({
+        port: z.number().int().min(1).max(65535),
+        address: z.string().max(100),
+        pid: z.number().int().positive(),
+        created: z.string().min(1),
+      })
+      .parse(request);
+    // The scan logs the raw error; the page gets plain words.
+    const observed = await scans.read(true).catch((e: unknown) => {
+      throw Error(stopFailure(e, "list"));
+    });
+    const current = observed.find(
+      (x) =>
+        x.port === target.port &&
+        x.address === target.address &&
+        x.pid === target.pid &&
+        x.created === target.created,
+    );
+    const snapshot = await model(observed);
+    if (!current || !governed(current, snapshot, selfPid))
+      throw Error(
+        "Owner changed, identity unavailable, or this process is not governed. Inspect again.",
+      );
+    const began = now();
+    const answer = await confirm({
+      type: "warning",
+      buttons: ["Cancel", "Force stop"],
+      defaultId: 0,
+      cancelId: 0,
+      title: "Stop this process?",
+      message: `Force stop ${current.name} (PID ${current.pid})?`,
+      detail:
+        "This terminates the process, including these listening ports: " +
+        observed
+          .filter((x) => x.pid === current.pid)
+          .map((x) => x.port)
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .join(", "),
+    });
+    if (answer.response !== 1) return false;
+    if (now() - began > 15000)
+      throw Error("Confirmation expired. Inspect and try again.");
+    // The script answers a refusal as { ok: false, message } in
+    // plain words; only a fault or a timeout rejects.
+    const helperAt = now();
+    const about = `PID ${current.pid} on port ${current.port}`;
+    let result: { ok: boolean; message?: string };
+    try {
+      result = await runHelper([
+        "-Port",
+        String(current.port),
+        "-Address",
+        current.address,
+        "-Owner",
+        String(current.pid),
+        "-Created",
+        current.created,
+        "-LauncherPid",
+        String(selfPid),
+      ]);
+    } catch (e) {
+      await log(
+        `Stop ${about} failed after ${now() - helperAt} ms: ${String(e)}`,
+      );
+      throw Error(stopFailure(e, "stop"));
+    } finally {
+      // The page scans again next; it must read Windows, not the cache.
+      scans.invalidate();
+    }
+    if (!result.ok) {
+      await log(
+        `Stop ${about} refused after ${now() - helperAt} ms: ${result.message}`,
+      );
+      throw Error(result.message || stopFailure(null, "stop"));
+    }
+    await log(`Stopped ${about} in ${now() - helperAt} ms`);
+    return true;
+  };
 }
