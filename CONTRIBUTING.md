@@ -37,4 +37,6 @@ Electron integration tests create isolated data directories and disposable liste
 
 Open an [issue](https://github.com/FITAutomate/fit-launcher/issues) with the observed behavior, Windows version, expected result and a sanitized reproduction. Refer to that issue in your PR. Include focused runtime evidence for behavior changes, and run `npm run format` before submitting. Keep app and user data separate; preserve stable card IDs and external registry bytes.
 
+Text about what the app does goes in [docs/using-launchpad.md](docs/using-launchpad.md). Change `README.md` only when what Launchpad is, how to get it or how to start it changes.
+
 Workflow dispatch, agents, service supervision, universal window reuse and cross-platform packages are outside this preview. Discuss changes to that scope before implementing them.
