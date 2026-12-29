@@ -37,9 +37,10 @@ test("failed atomic replacement leaves the original file and in-memory profile i
     const file = path.join(dir, "workspace.json"),
       before = await fs.readFile(file),
       revision = await store.revision();
+    // Refused on every attempt: a lock that outlasts the retry.
     const replacement = vi
       .spyOn(fs, "rename")
-      .mockRejectedValueOnce(
+      .mockRejectedValue(
         Object.assign(Error("fixture access denied"), { code: "EACCES" }),
       );
     try {
@@ -271,7 +272,8 @@ async function snapshot(
   return files;
 }
 // Makes the listed calls of fs.rename fail (1 is the first) and lets every
-// other call through, so a roll back can still put files back.
+// other call through, so a roll back can still put files back. The error is
+// one a save does not try again, so each listed call fails the rename.
 function failRenames(...calls: number[]) {
   const real = fs.rename;
   let count = 0;
@@ -280,7 +282,7 @@ function failRenames(...calls: number[]) {
     .mockImplementation((from, to) =>
       calls.includes(++count)
         ? Promise.reject(
-            Object.assign(Error("fixture file busy"), { code: "EBUSY" }),
+            Object.assign(Error("fixture I/O error"), { code: "EIO" }),
           )
         : real(from, to),
     );
@@ -343,13 +345,13 @@ test.each([
       const files = await snapshot(dir),
         before = memory(store),
         revision = await store.revision();
-      const busy = failRenames(call);
+      const failing = failRenames(call);
       try {
         await expect(store.save(renamed(store), revision)).rejects.toThrow(
-          "fixture file busy",
+          "fixture I/O error",
         );
       } finally {
-        busy.mockRestore();
+        failing.mockRestore();
       }
       expect(await snapshot(dir)).toEqual(files);
       expect(memory(store)).toEqual(before);
@@ -397,13 +399,13 @@ test.each([
       const files = await snapshot(dir),
         before = memory(store),
         revision = await store.revision();
-      const busy = failRenames(call);
+      const failing = failRenames(call);
       try {
         await expect(store.replace(exported)).rejects.toThrow(
-          "fixture file busy",
+          "fixture I/O error",
         );
       } finally {
-        busy.mockRestore();
+        failing.mockRestore();
       }
       expect(await snapshot(dir)).toEqual(files);
       expect(memory(store)).toEqual(before);
@@ -460,13 +462,13 @@ test("when a file cannot be put back either, its backup is kept and the next sav
       revision = await store.revision(),
       backups = await fs.readdir(path.join(dir, "backups"));
     // Call 2 replaces layout.json; call 3 puts workspace.json back.
-    const busy = failRenames(2, 3);
+    const failing = failRenames(2, 3);
     try {
       await expect(store.save(renamed(store), revision)).rejects.toThrow(
-        "fixture file busy",
+        "fixture I/O error",
       );
     } finally {
-      busy.mockRestore();
+      failing.mockRestore();
     }
     expect(memory(store)).toEqual(before);
     const kept = (await fs.readdir(path.join(dir, "backups"))).filter(
@@ -483,6 +485,156 @@ test("when a file cannot be put back either, its backup is kept and the next sav
     await expect(store.save(renamed(store), revision)).rejects.toThrow(
       "changed",
     );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+// Refuses renames onto the named profile files, as Windows does while another
+// program holds the file open. For each file, refuse(n) gets the number of
+// the rename onto it (1 is the first) and returns the error code to refuse it
+// with, or nothing to let it through. calls counts the renames onto each file.
+function refuseRenames(rules: Record<string, (n: number) => string | void>) {
+  const real = fs.rename;
+  const calls: Record<string, number> = {};
+  const spy = vi.spyOn(fs, "rename").mockImplementation((from, to) => {
+    const file = path.basename(String(to)),
+      rule = rules[file];
+    if (!rule) return real(from, to);
+    calls[file] = (calls[file] ?? 0) + 1;
+    const code = rule(calls[file]);
+    return code
+      ? Promise.reject(Object.assign(Error(`fixture ${code}`), { code }))
+      : real(from, to);
+  });
+  return { calls, restore: () => spy.mockRestore() };
+}
+// Refuses the first `times` renames onto layout.json with EPERM. The save
+// tries a held file 6 times in all, so 5 refusals are within the bound.
+const lockLayout = (times: number) =>
+  refuseRenames({ "layout.json": (n) => (n <= times ? "EPERM" : undefined) });
+const temps = async (dir: string) =>
+  (await fs.readdir(dir)).filter((f) => f.endsWith(".tmp"));
+
+test("a layout save lands when layout.json is held open for a moment", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-held-layout-"));
+  try {
+    const store = await grouped(dir);
+    const next = { ...store.layout, groupColors: { Beta: "teal" } };
+    const lock = lockLayout(5);
+    try {
+      await store.saveLayout(next);
+    } finally {
+      lock.restore();
+    }
+    expect(lock.calls["layout.json"]).toBe(6);
+    const saved = JSON.parse(
+      await fs.readFile(path.join(dir, "layout.json"), "utf8"),
+    );
+    expect(saved.groupColors).toEqual({ Beta: "teal" });
+    expect(store.layout.groupColors).toEqual({ Beta: "teal" });
+    expect(await temps(dir)).toEqual([]);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+test("a configuration save lands when layout.json is held open for a moment", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-held-save-"));
+  try {
+    const store = await grouped(dir);
+    const lock = lockLayout(5);
+    try {
+      await store.save(renamed(store), await store.revision());
+    } finally {
+      lock.restore();
+    }
+    const reopened = new Store(dir);
+    await reopened.init();
+    expect(reopened.workspace.launches.map((l) => l.group)).toEqual([
+      "Alpha",
+      "Alpha",
+      "Delta",
+      "Delta",
+    ]);
+    expect(reopened.layout).toEqual(store.layout);
+    expect(await temps(dir)).toEqual([]);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+test.each(["save", "saveLayout"] as const)(
+  "a %s that finds layout.json still held after the retries keeps nothing",
+  async (kind) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-held-long-"));
+    try {
+      const store = await grouped(dir);
+      const files = await snapshot(dir),
+        before = memory(store),
+        revision = await store.revision();
+      const attempt = () =>
+        kind === "save"
+          ? store.save(renamed(store), revision)
+          : store.saveLayout({ ...store.layout, groupColors: {} });
+      const lock = lockLayout(6);
+      try {
+        await expect(attempt()).rejects.toThrow("fixture EPERM");
+      } finally {
+        lock.restore();
+      }
+      expect(lock.calls["layout.json"]).toBe(6);
+      expect(await snapshot(dir)).toEqual(files);
+      expect(memory(store)).toEqual(before);
+      expect(await store.revision()).toBe(revision);
+      await attempt();
+      expect(await snapshot(dir)).not.toEqual(files);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+test("a rename refused for another reason than a held file is not tried again", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-no-retry-"));
+  try {
+    const store = await grouped(dir);
+    const files = await snapshot(dir);
+    const full = refuseRenames({ "layout.json": () => "ENOSPC" });
+    try {
+      await expect(
+        store.saveLayout({ ...store.layout, groupColors: {} }),
+      ).rejects.toThrow("fixture ENOSPC");
+    } finally {
+      full.restore();
+    }
+    expect(full.calls["layout.json"]).toBe(1);
+    expect(await snapshot(dir)).toEqual(files);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+test("a file held open for a moment while a failed save puts it back is still put back", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-held-putback-"));
+  try {
+    const store = await grouped(dir);
+    const files = await snapshot(dir),
+      before = memory(store),
+      revision = await store.revision();
+    // layout.json cannot be replaced, so workspace.json is put back; its
+    // second rename is that put-back, and it is refused twice.
+    const refused = refuseRenames({
+      "layout.json": () => "EIO",
+      "workspace.json": (n) => (n === 2 || n === 3 ? "EPERM" : undefined),
+    });
+    try {
+      await expect(store.save(renamed(store), revision)).rejects.toThrow(
+        "fixture EIO",
+      );
+    } finally {
+      refused.restore();
+    }
+    expect(refused.calls).toEqual({ "layout.json": 1, "workspace.json": 4 });
+    expect(await snapshot(dir)).toEqual(files);
+    expect(memory(store)).toEqual(before);
+    await store.save(renamed(store), revision);
+    expect(store.workspace.launches.map((l) => l.group)).toContain("Delta");
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
