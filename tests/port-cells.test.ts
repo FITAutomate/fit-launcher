@@ -1,25 +1,24 @@
 import { test, expect } from "vitest";
 import {
   outsideRanges,
-  pageSummary,
-  portCells,
-  portState,
   rangeChips,
-  rangeCounts,
-  portStates,
   rangeName,
   registryChips,
   registryCell,
   registryLabel,
 } from "../src/renderer/port-cells";
-import { reconcile } from "../src/main/ports";
+import { cellAt, portState, portStates, told } from "../src/shared/port-view";
 import type {
-  Listener,
   PortAssignment,
-  PortSnapshot,
+  PortRange,
+  ShownListener,
 } from "../src/shared/schema";
 
-const listener = (port: number, extra: Partial<Listener> = {}): Listener => ({
+// Literal facts as the main process gathers them; nothing here imports it.
+const listener = (
+  port: number,
+  extra: Partial<ShownListener> = {},
+): ShownListener => ({
   port,
   address: "127.0.0.1",
   pid: 100,
@@ -28,6 +27,7 @@ const listener = (port: number, extra: Partial<Listener> = {}): Listener => ({
   created: "2026-01-01T00:00:00Z",
   service: "",
   protected: false,
+  stoppable: false,
   ...extra,
 });
 const assignment = (
@@ -78,16 +78,14 @@ test("each table row maps to its state, first match winning", () => {
   expect(portState(undefined, undefined, undefined)).toBe("free");
 });
 
-const snapshot = (extra: Partial<PortSnapshot>): PortSnapshot => ({
-  scan: { state: "read" },
-  at: "",
+type Facts = Parameters<typeof told>[0] & {
+  ranges: Record<string, PortRange>;
+};
+const snapshot = (extra: Partial<Facts>): Facts => ({
   listeners: [],
   assignments: [],
   ranges: {},
-  drift: [],
   systems: [],
-  observed: [],
-  errors: [],
   ...extra,
 });
 
@@ -107,7 +105,7 @@ test("cells name the app and owner, and a port in several registries shows its m
       assignment(5101, { status: "reserved" }),
     ],
   });
-  const cell = portCells(model);
+  const cell = cellAt(told(model));
   expect(cell(5100)).toEqual({
     port: 5100,
     state: "wrong-process",
@@ -123,7 +121,12 @@ test("cells name the app and owner, and a port in several registries shows its m
     apps: [],
     label: "Port 5105 · Unassigned · Windows service",
   });
-  expect(cell(5106).state).toBe("free");
+  expect(cell(5106)).toEqual({
+    port: 5106,
+    state: "free",
+    apps: [],
+    label: "Port 5106 · Unassigned · Free",
+  });
 });
 
 test("range counts cover the whole range and outside assignments get their own strip", () => {
@@ -154,38 +157,12 @@ test("range counts cover the whole range and outside assignments get their own s
       assignment(4000),
     ],
   });
-  expect(rangeCounts(model.ranges.apps, model)).toEqual({
+  expect(told(model).counts.apps).toEqual({
     known: 2,
     live: 1,
     free: 200 - 2 - 2,
   });
   expect(outsideRanges(model)).toEqual([4000, 6000]);
-});
-
-test("a snapshot range carries its registry and key, and the key stays its identity", () => {
-  const model = reconcile(
-    [],
-    [
-      {
-        registry: {
-          ranges: { web_apps: { start: 4300, end: 4399, note: "Web apps" } },
-          assignments: [],
-        },
-        origin: "C:\\fixtures\\registry\\local-dev-ports.yaml",
-        readOnly: true,
-      },
-    ],
-    1,
-  );
-  expect(model.ranges).toEqual({
-    "C:\\fixtures\\registry\\local-dev-ports.yaml / web_apps": {
-      start: 4300,
-      end: 4399,
-      note: "Web apps",
-      origin: "C:\\fixtures\\registry\\local-dev-ports.yaml",
-      name: "web_apps",
-    },
-  });
 });
 
 // One port in every state, two of them past the 120th port of the range.
@@ -219,9 +196,9 @@ const everyState = snapshot({
 });
 
 test("a folded range shows its live and notable ports, an open one every port in use", () => {
-  const cell = portCells(everyState);
+  const { cells, counts } = told(everyState);
   const show = (open: boolean) =>
-    rangeChips(range, everyState, cell, open).map((x) => [x.state, x.port]);
+    rangeChips(range, cells, open).map((x) => [x.state, x.port]);
   expect(show(false)).toEqual([
     ["listening", 5102],
     ["listening", 5110],
@@ -236,7 +213,7 @@ test("a folded range shows its live and notable ports, an open one every port in
     ["assigned-down", 5260],
     ["reserved-down", 5105],
   ]);
-  expect(show(true).length).toBe(200 - rangeCounts(range, everyState).free);
+  expect(show(true).length).toBe(200 - counts.apps.free);
 });
 
 test("the summary counts live ports once and only the ports the page shows to look at", () => {
@@ -259,7 +236,55 @@ test("the summary counts live ports once and only the ports the page shows to lo
   });
   // Live: 5160 (wrong process) and 6000 (outside the ranges). To look at:
   // 5160, the dead path 5180 and the unassigned listener 5170, not 7000.
-  expect(pageSummary(model, portCells(model))).toEqual({ live: 2, look: 3 });
+  expect(told(model).summary).toEqual({ live: 2, look: 3 });
+});
+
+test("an assignment to review says why: a second claim, a wrong process, or both", () => {
+  const owner = listener(5100);
+  const { review } = told(
+    snapshot({
+      listeners: [owner],
+      assignments: [
+        assignment(5100, {
+          repo: "both",
+          conflict: true,
+          verified: "mismatch",
+          actualRepo: "other-app",
+        }),
+        assignment(5100, {
+          repo: "claim",
+          conflict: true,
+          verified: "unknown",
+        }),
+        assignment(5101, {
+          repo: "wrong",
+          verified: "mismatch",
+          actualRepo: "other-app",
+        }),
+        assignment(5102, { repo: "fine", verified: "match" }),
+      ],
+    }),
+  );
+  expect(review).toEqual([
+    {
+      key: "Local registry5100both",
+      repo: "both",
+      port: 5100,
+      note: "More than one assignment claims this port. Process command points to other-app.",
+    },
+    {
+      key: "Local registry5100claim",
+      repo: "claim",
+      port: 5100,
+      note: "More than one assignment claims this port. ",
+    },
+    {
+      key: "Local registry5101wrong",
+      repo: "wrong",
+      port: 5101,
+      note: "Process command points to other-app.",
+    },
+  ]);
 });
 
 test("a range is named by a short note, else by its key made readable", () => {
@@ -288,7 +313,6 @@ test("the registry of a range shows as its file name", () => {
 
 test("without a scan a range lists its assigned ports with their apps and no state", () => {
   const model = snapshot({
-    scan: { state: "reading" },
     assignments: [
       assignment(5103, { repo: "app-b" }),
       assignment(5101, { repo: "app-a" }),

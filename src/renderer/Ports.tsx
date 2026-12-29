@@ -1,20 +1,26 @@
 import React from "react";
-import type {
-  Assignment,
-  Listener,
-  PortAssignment,
-  PortRange,
-  PortSnapshot,
+import {
+  isRead,
+  type Assignment,
+  type Listener,
+  type PortAssignment,
+  type PortRange,
+  type PortSnapshot,
+  type RegisteredAssignment,
+  type ShownListener,
 } from "../shared/schema";
+import {
+  cellAt,
+  portStates,
+  type PortCell,
+  type PortState,
+  type RangeCounts,
+} from "../shared/port-view";
 import { Modal, type Common } from "./ui";
 import { plainError } from "./errors";
 import {
   outsideRanges,
-  pageSummary,
-  portCells,
-  portStates,
   rangeChips,
-  rangeCounts,
   rangeName,
   registryCell,
   registryChips,
@@ -22,8 +28,6 @@ import {
   reloads,
   sortChips,
   TRAY_LIMIT,
-  type PortCell,
-  type PortState,
   type RegistryCell,
 } from "./port-cells";
 
@@ -93,7 +97,7 @@ export default function Ports({
       setBusy(false);
     }
   }
-  async function remove(row: PortAssignment) {
+  async function remove(row: RegisteredAssignment) {
     if (!confirm(`Remove the local assignment for ${row.repo}?`)) return;
     try {
       await window.launcher.registry(
@@ -117,15 +121,7 @@ export default function Ports({
     setSelected(port);
     setLookup(String(port));
   };
-  const canStop = (owner: Listener) =>
-    !!snapshot &&
-    !owner.protected &&
-    !!owner.created &&
-    (snapshot.assignments.some((x) => x.default_port === owner.port) ||
-      Object.values(snapshot.ranges).some(
-        (x) => owner.port >= x.start && owner.port <= x.end,
-      ));
-  const ownerRow = (owner: Listener) => (
+  const ownerRow = (owner: ShownListener) => (
     <div className="owner" key={`${owner.port}/${owner.address}/${owner.pid}`}>
       <div>
         <strong>
@@ -138,25 +134,27 @@ export default function Ports({
         </small>
       </div>
       <button onClick={() => inspect(owner.port)}>Inspect</button>
-      {canStop(owner) && (
+      {owner.stoppable && (
         <button className="danger" disabled={busy} onClick={() => stop(owner)}>
           Stop…
         </button>
       )}
     </div>
   );
-  const drift =
-    snapshot?.assignments.filter(
-      (x) => x.conflict || x.verified === "mismatch",
-    ) || [];
-  // The snapshot when Windows was read for it: the only gate for any state,
-  // count or listener on the page. Without it the page shows the registry.
-  const scanned = snapshot?.scan.state === "read" ? snapshot : null;
+  // The snapshot when Windows was read for it: the only one with any state,
+  // count or listener. Without it the page shows the registry.
+  const scanned = snapshot && isRead(snapshot) ? snapshot : null;
   const selectedOwners =
     scanned?.listeners.filter((x) => x.port === selected) || [];
-  const cellFor = scanned && portCells(scanned),
+  const cellFor = scanned && cellAt(scanned),
     outside = snapshot ? outsideRanges(snapshot) : [];
-  const summary = scanned && cellFor && pageSummary(scanned, cellFor);
+  const summary = scanned?.summary;
+  const unassignedInRange = scanned?.unassignedInRange ?? [];
+  // Each assignment with what Windows says about it, when Windows was read.
+  const rows: { row: RegisteredAssignment; live: PortAssignment | null }[] =
+    scanned
+      ? scanned.assignments.map((x) => ({ row: x, live: x }))
+      : (snapshot?.assignments ?? []).map((x) => ({ row: x, live: null }));
   const failure = snapshot?.scan.state === "failed" ? snapshot.scan : null;
   const toggle = (key: string) =>
     setOpen((was) => {
@@ -292,7 +290,15 @@ export default function Ports({
                   key={key}
                   range={range}
                   snapshot={snapshot}
-                  cellFor={cellFor}
+                  known={snapshot.counts[key].known}
+                  scan={
+                    scanned &&
+                    cellFor && {
+                      cellFor,
+                      cells: scanned.cells,
+                      counts: scanned.counts[key],
+                    }
+                  }
                   open={open.has(key)}
                   onToggle={() => toggle(key)}
                   selected={selected}
@@ -350,35 +356,26 @@ export default function Ports({
           )}
         </section>
         <section className="apps-column">
-          {(drift.length > 0 || !!snapshot?.drift.length) && (
-            <div className="panel drift-panel">
-              <div className="section-title">
-                <h3>Drift to review</h3>
-                <span className="badge warning">
-                  {drift.length + (snapshot?.drift.length || 0)}
-                </span>
-              </div>
-              {drift.map((x) => (
-                <div
-                  className="drift-row"
-                  key={x.origin + x.default_port + x.repo}
-                >
-                  <strong>
-                    {x.repo} · {x.default_port}
-                  </strong>
-                  <p>
-                    {x.conflict
-                      ? "More than one assignment claims this port. "
-                      : ""}
-                    {x.verified === "mismatch"
-                      ? `Process command points to ${x.actualRepo}.`
-                      : ""}
-                  </p>
+          {snapshot &&
+            (snapshot.review.length > 0 || unassignedInRange.length > 0) && (
+              <div className="panel drift-panel">
+                <div className="section-title">
+                  <h3>Drift to review</h3>
+                  <span className="badge warning">
+                    {snapshot.review.length + unassignedInRange.length}
+                  </span>
                 </div>
-              ))}
-              {snapshot?.drift.map(ownerRow)}
-            </div>
-          )}
+                {snapshot.review.map((x) => (
+                  <div className="drift-row" key={x.key}>
+                    <strong>
+                      {x.repo} · {x.port}
+                    </strong>
+                    <p>{x.note}</p>
+                  </div>
+                ))}
+                {unassignedInRange.map(ownerRow)}
+              </div>
+            )}
           <div className="panel">
             <div className="section-title">
               <h3>App assignments</h3>
@@ -401,11 +398,11 @@ export default function Ports({
                 Settings.
               </div>
             )}
-            {snapshot?.assignments
-              .filter((x) =>
-                matches(x.repo + " " + x.path + " " + x.default_port),
+            {rows
+              .filter(({ row }) =>
+                matches(row.repo + " " + row.path + " " + row.default_port),
               )
-              .map((row) => (
+              .map(({ row, live }) => (
                 <article
                   className="assignment"
                   key={row.origin + row.default_port + row.repo}
@@ -417,11 +414,11 @@ export default function Ports({
                         {row.framework || "Application"} · {row.default_port}
                       </small>
                     </div>
-                    {scanned && (
+                    {live && (
                       <span
-                        className={"badge " + (row.listening ? "live" : "")}
+                        className={"badge " + (live.listening ? "live" : "")}
                       >
-                        {row.listening ? "Listening" : "Stopped"}
+                        {live.listening ? "Listening" : "Stopped"}
                       </span>
                     )}
                   </div>
@@ -431,7 +428,7 @@ export default function Ports({
                         ? "Connected · read-only"
                         : "Local registry"}
                     </span>
-                    {scanned && (
+                    {live && (
                       <span>
                         {
                           {
@@ -439,7 +436,7 @@ export default function Ports({
                             mismatch: "Wrong app detected",
                             unknown: "Identity unverified",
                             down: "No listener",
-                          }[row.verified]
+                          }[live.verified]
                         }
                       </span>
                     )}
@@ -451,7 +448,7 @@ export default function Ports({
                     </p>
                   )}
                   {row.note && <p>{row.note}</p>}
-                  {scanned && row.owners.map(ownerRow)}
+                  {live?.owners.map(ownerRow)}
                   <div className="card-foot">
                     <button onClick={() => inspect(row.default_port)}>
                       Inspect
@@ -509,7 +506,8 @@ interface Selection {
 function RangeBlock({
   range,
   snapshot,
-  cellFor,
+  known,
+  scan,
   open,
   onToggle,
   selected,
@@ -517,17 +515,22 @@ function RangeBlock({
 }: Selection & {
   range: PortRange;
   snapshot: PortSnapshot;
+  known: number;
   /** Null while Windows has not been read: the range shows its registry only. */
-  cellFor: ((port: number) => PortCell) | null;
+  scan: {
+    cellFor: (port: number) => PortCell;
+    cells: PortCell[];
+    counts: RangeCounts;
+  } | null;
   open: boolean;
   onToggle: () => void;
 }) {
   const bodyId = React.useId(),
     name = rangeName(range),
-    counts = rangeCounts(range, snapshot),
+    cellFor = scan?.cellFor,
     size = range.end - range.start + 1,
-    chips = cellFor
-      ? rangeChips(range, snapshot, cellFor, open)
+    chips = scan
+      ? rangeChips(range, scan.cells, open)
       : registryChips(range, snapshot),
     drawn = Math.min(size, TRAY_LIMIT);
   // The name hides the key and the note it was not made from; keep them on hover.
@@ -556,9 +559,9 @@ function RangeBlock({
             {range.start}–{range.end}
           </span>
           <span className="ports-range-counts">
-            {cellFor
-              ? `${counts.known} known · ${counts.live} live · ${counts.free} free`
-              : `${counts.known} known`}
+            {scan
+              ? `${known} known · ${scan.counts.live} live · ${scan.counts.free} free`
+              : `${known} known`}
           </span>
           <span className="ports-range-registry" title={range.origin}>
             {registryLabel(range.origin)}

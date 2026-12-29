@@ -15,8 +15,11 @@ test("desktop window uses portable data and packaged Windows helper", async () =
     ).toBeVisible();
     const state = await page.evaluate(() => window.launcher.state());
     expect(state.dataDir).toBe(dir);
-    const ports = await page.evaluate(() => window.launcher.ports());
-    expect(ports.listeners.length).toBeGreaterThan(0);
+    const listeners = await page.evaluate(async () => {
+      const s = await window.launcher.ports();
+      return "listeners" in s ? s.listeners.length : -1;
+    });
+    expect(listeners).toBeGreaterThan(0);
     expect(await fs.readdir(dir)).toContain("workspace.json");
   } finally {
     await app.close();

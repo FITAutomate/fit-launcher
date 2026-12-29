@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { RangeCounts, ReviewRow, Told } from "./port-view";
 import { DEFAULT_GROUP_NAME } from "./launch-groups";
 export const RootSchema = z.object({
   id: z.string().min(1),
@@ -135,15 +136,24 @@ export interface Listener {
   service: string;
   protected: boolean;
 }
-export interface PortAssignment extends Assignment {
+/** An assignment as the registries alone know it. */
+export interface RegisteredAssignment extends Assignment {
   origin: string;
   readOnly: boolean;
-  listening: boolean;
-  owners: Listener[];
   pathExists: boolean;
+  conflict: boolean;
+}
+/** A listener on the Ports page. */
+export interface ShownListener extends Listener {
+  /** For display only: Stop decides again on a fresh read of Windows. */
+  stoppable: boolean;
+}
+/** An assignment with what Windows says about its port. */
+export interface PortAssignment extends RegisteredAssignment {
+  listening: boolean;
+  owners: ShownListener[];
   verified: "match" | "mismatch" | "unknown" | "down";
   actualRepo: string;
-  conflict: boolean;
 }
 /** A declared range in a snapshot, with the registry it comes from and its key there. */
 export type PortRange = z.infer<typeof RangeSchema> & {
@@ -155,22 +165,33 @@ export type ScanState =
   | { state: "read" }
   | { state: "reading" }
   | { state: "failed"; message: string };
-export interface PortSnapshot {
-  /**
-   * When this is not "read", every Windows fact below (listeners, systems,
-   * drift, observed, and each assignment's listening, owners and verified)
-   * is empty or meaningless and must not be shown.
-   */
-  scan: ScanState;
+interface SnapshotBase {
   at: string;
-  listeners: Listener[];
-  assignments: PortAssignment[];
   ranges: Record<string, PortRange>;
-  drift: Listener[];
-  systems: Listener[];
-  observed: Listener[];
   errors: string[];
+  review: ReviewRow[];
 }
+/** A snapshot for which Windows was read: the only one with Windows facts. */
+export interface ReadSnapshot extends SnapshotBase, Told {
+  scan: { state: "read" };
+  listeners: ShownListener[];
+  assignments: PortAssignment[];
+  /** Unassigned listeners inside a declared range. */
+  unassignedInRange: ShownListener[];
+  systems: ShownListener[];
+  /** Unassigned listeners outside every declared range. */
+  observed: ShownListener[];
+}
+/** A snapshot for which Windows was not read: the registry alone. */
+export interface UnreadSnapshot extends SnapshotBase {
+  scan: Exclude<ScanState, { state: "read" }>;
+  assignments: RegisteredAssignment[];
+  counts: Record<string, Pick<RangeCounts, "known">>;
+}
+export type PortSnapshot = ReadSnapshot | UnreadSnapshot;
+/** The one way to reach the Windows facts of a snapshot. */
+export const isRead = (s: PortSnapshot): s is ReadSnapshot =>
+  s.scan.state === "read";
 export interface ImportRow {
   label: string;
   path: string;

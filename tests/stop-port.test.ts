@@ -6,7 +6,11 @@ import {
   stopFailure,
   type StopConfirm,
 } from "../src/main/ports";
-import { newRegistry, type Listener } from "../src/shared/schema";
+import {
+  newRegistry,
+  type Listener,
+  type Registry,
+} from "../src/shared/schema";
 
 // Stop's safety checks with fakes in place of Windows, the confirm box and the
 // app log. Every fake writes to one list, so a test sees the order of steps.
@@ -44,6 +48,8 @@ function setup(
     /** Clock values, one per call of now(). */
     clock?: number[];
     governedRange?: boolean;
+    /** In place of the registry with the samples range. */
+    registry?: Registry;
   } = {},
 ) {
   const events: string[] = [];
@@ -51,8 +57,8 @@ function setup(
   const confirms: StopConfirm[] = [];
   const helperArgs: string[][] = [];
   const clock = [...(options.clock ?? [1000, 2000, 3000, 3250])];
-  const registry = newRegistry();
-  if (options.governedRange !== false)
+  const registry = options.registry ?? newRegistry();
+  if (!options.registry && options.governedRange !== false)
     registry.ranges.samples = { start: 65100, end: 65199 };
   const stop = createStop({
     scans: {
@@ -152,6 +158,54 @@ test("the listener must be found again and be governed, or nothing is asked or s
     GOVERNED,
   );
   expect(self.events).toEqual(["read:fresh", "model"]);
+});
+
+test("the Stop button shows exactly when the check before a Stop allows it", async () => {
+  const inRange = newRegistry();
+  inRange.ranges.samples = { start: 65100, end: 65199 };
+  const assigned = newRegistry();
+  assigned.assignments = [
+    {
+      repo: "sample-app",
+      path: "",
+      framework: "",
+      default_port: 65150,
+      status: "active",
+      source: "",
+      note: "",
+    },
+  ];
+  const cases: [string, Listener, Registry, boolean][] = [
+    ["protected", listener({ protected: true }), inRange, false],
+    ["Launchpad itself", listener({ pid: SELF }), inRange, false],
+    ["no start time", listener({ created: "" }), inRange, false],
+    ["assigned port", listener(), assigned, true],
+    ["port in a range", listener(), inRange, true],
+    ["port in neither", listener(), newRegistry(), false],
+  ];
+  for (const [name, row, registry, allowed] of cases) {
+    const shown = reconcile(
+      [row],
+      [{ registry, origin: "Local registry", readOnly: false }],
+      SELF,
+    ).listeners[0].stoppable;
+    expect(shown, name).toBe(allowed);
+    // The page sends the row it shows; the check decides on its own read.
+    const { stop, events } = setup({ rows: [row], registry });
+    await stop(row).catch(() => false);
+    expect(events.includes("confirm"), name).toBe(shown);
+  }
+});
+
+test("the check refuses a Stop the rule does not allow, whatever the page says", async () => {
+  const row = listener({ protected: true });
+  const { stop, events, helperArgs } = setup({ rows: [row] });
+  await expect(stop({ ...row, stoppable: true })).rejects.toHaveProperty(
+    "message",
+    GOVERNED,
+  );
+  expect(events).toEqual(["read:fresh", "model"]);
+  expect(helperArgs).toEqual([]);
 });
 
 test("the confirm box names the process and each of its ports once, with Cancel as the default", async () => {
