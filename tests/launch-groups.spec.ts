@@ -34,7 +34,7 @@ const LONG: Card[] = [
 async function profile(
   name: string,
   cards = CARDS,
-  extra: { layout?: unknown; theme?: string } = {},
+  extra: { layout?: unknown; theme?: string; shellIntegration?: boolean } = {},
 ) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), `fit-groups-${name}-`));
   await fs.writeFile(
@@ -43,6 +43,7 @@ async function profile(
       schemaVersion: 1,
       setupComplete: true,
       theme: extra.theme ?? "system",
+      shellIntegration: extra.shellIntegration ?? false,
       launches: cards.map((card) => ({ ...card, absolutePath: dir })),
     }),
   );
@@ -640,6 +641,87 @@ test("a folded, coloured group renamed on its header keeps its place, fold and c
     ({ app, page } = await restart(app, dir));
     expect(await groupOf(page, "d")).toBe("Delta");
     await same();
+  } finally {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+// A folder where the shell shortcuts go makes the third write of the save
+// fail, after workspace.json and layout.json were replaced.
+test("a rename whose shell shortcuts cannot be written keeps the group's name, place, fold and colour on screen and on disk, also after a restart, and saves once the cause is gone", async () => {
+  const dir = await profile("rename-fails", CARDS, {
+    layout: { schemaVersion: 1, groupColors: { Beta: "purple" } },
+    shellIntegration: true,
+  });
+  const shortcuts = path.join(dir, "integrations", "shortcuts.ps1");
+  await fs.mkdir(shortcuts, { recursive: true });
+  const leftovers = async () =>
+    [
+      ...(await fs.readdir(dir)),
+      ...(await fs.readdir(path.join(dir, "integrations"))),
+    ].filter((file) => file.endsWith(".tmp"));
+  const backups = () => fs.readdir(path.join(dir, "backups"));
+  let { app, page } = await open(dir);
+  const rename = async (to: string) => {
+    await page.getByRole("button", { name: "Rename group Beta" }).click();
+    const name = page.getByLabel("Group name", { exact: true });
+    await name.fill(to);
+    await name.press("Enter");
+  };
+  const same = async () => {
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await expect(header(page, "Delta")).toHaveCount(0);
+    await expect(fold(page, "Beta")).toHaveAttribute("aria-expanded", "false");
+    expect((await state(page)).layout.groupColors.Beta).toBe("purple");
+    expect(await groupOf(page, "c")).toBe("Beta");
+    expect(await groupOf(page, "d")).toBe("Beta");
+  };
+  try {
+    await expect
+      .poll(() => headerOrder(page))
+      .toEqual(["Alpha", "Beta", "Gamma"]);
+    await fold(page, "Beta").click();
+    await expect(fold(page, "Beta")).toHaveAttribute("aria-expanded", "false");
+    await expect
+      .poll(async () => (await savedLayout(dir)).foldedGroups)
+      .toEqual(["Beta"]);
+    const before = await backups();
+    await rename("Delta");
+    await expect(page.locator(".toast.error span")).toBeVisible();
+    await same();
+    // The board writes the layout back after the failed save; wait for it.
+    await expect
+      .poll(async () => {
+        const workspace = JSON.parse(
+          await fs.readFile(path.join(dir, "workspace.json"), "utf8"),
+        );
+        const { foldedGroups, groupColors } = await savedLayout(dir);
+        return {
+          groups: workspace.launches.map((card: Card) => card.group),
+          foldedGroups,
+          Beta: groupColors.Beta,
+          Delta: groupColors.Delta,
+        };
+      })
+      .toEqual({
+        groups: ["Alpha", "Alpha", "Beta", "Beta", "Gamma"],
+        foldedGroups: ["Beta"],
+        Beta: "purple",
+        Delta: undefined,
+      });
+    expect(await leftovers()).toEqual([]);
+    expect(await backups()).toEqual(before);
+    ({ app, page } = await restart(app, dir));
+    await same();
+    await fs.rm(shortcuts, { recursive: true });
+    await rename("Delta");
+    await expect.poll(() => groupOf(page, "c")).toBe("Delta");
+    await expect(fold(page, "Delta")).toHaveAttribute("aria-expanded", "false");
+    expect((await state(page)).layout.groupColors.Delta).toBe("purple");
+    expect((await fs.stat(shortcuts)).isFile()).toBe(true);
   } finally {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });

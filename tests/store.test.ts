@@ -49,6 +49,10 @@ test("failed atomic replacement leaves the original file and in-memory profile i
       replacement.mockRestore();
     }
     expect(await fs.readFile(file)).toEqual(before);
+    expect((await fs.readdir(dir)).filter((f) => f.endsWith(".tmp"))).toEqual(
+      [],
+    );
+    expect(await fs.readdir(path.join(dir, "backups"))).toEqual([]);
     expect(store.workspace.setupComplete).toBe(false);
     await store.save({ ...store.workspace, setupComplete: true }, revision);
     expect(store.workspace.setupComplete).toBe(true);
@@ -244,5 +248,241 @@ test("the window's size and place stay out of a profile export, and an import le
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
     await fs.rm(fresh, { recursive: true, force: true });
+  }
+});
+
+// Every file under dir, temp files and backups included, by relative path.
+async function snapshot(
+  dir: string,
+  sub = "",
+): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const item of await fs.readdir(path.join(dir, sub), {
+    withFileTypes: true,
+  })) {
+    const name = path.join(sub, item.name);
+    if (item.isDirectory()) Object.assign(files, await snapshot(dir, name));
+    else
+      files[name] = (await fs.readFile(path.join(dir, name))).toString(
+        "base64",
+      );
+  }
+  return files;
+}
+// Makes the listed calls of fs.rename fail (1 is the first) and lets every
+// other call through, so a roll back can still put files back.
+function failRenames(...calls: number[]) {
+  const real = fs.rename;
+  let count = 0;
+  return vi
+    .spyOn(fs, "rename")
+    .mockImplementation((from, to) =>
+      calls.includes(++count)
+        ? Promise.reject(
+            Object.assign(Error("fixture file busy"), { code: "EBUSY" }),
+          )
+        : real(from, to),
+    );
+}
+const card = (dir: string, id: string, group: string, shellName?: string) => ({
+  id,
+  label: id,
+  group,
+  absolutePath: dir,
+  ...(shellName ? { shellName } : {}),
+});
+// Alpha holds a and b, Beta holds c and d; Beta is folded and purple, and
+// shell integration is on, so a save writes three files.
+async function grouped(dir: string) {
+  const store = new Store(dir);
+  await store.init();
+  await store.save(
+    {
+      ...store.workspace,
+      shellIntegration: true,
+      launches: [
+        card(dir, "a", "Alpha"),
+        card(dir, "b", "Alpha"),
+        card(dir, "c", "Beta", "sample-jump"),
+        card(dir, "d", "Beta"),
+      ],
+    },
+    await store.revision(),
+  );
+  await store.saveLayout({
+    ...store.layout,
+    foldedGroups: ["Beta"],
+    groupColors: { Beta: "purple" },
+  });
+  return store;
+}
+const renamed = (store: Store) => ({
+  ...store.workspace,
+  launches: store.workspace.launches.map((l) =>
+    l.group === "Beta" ? { ...l, group: "Delta" } : l,
+  ),
+});
+const memory = (store: Store) =>
+  structuredClone({
+    workspace: store.workspace,
+    layout: store.layout,
+    registry: store.registry,
+  });
+
+test.each([
+  [1, "workspace.json"],
+  [2, "layout.json"],
+  [3, "integrations/shortcuts.ps1"],
+])(
+  "a save that fails at write %i (%s) keeps nothing, and the same save works once the cause is gone",
+  async (call) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-save-fails-"));
+    try {
+      const store = await grouped(dir);
+      const files = await snapshot(dir),
+        before = memory(store),
+        revision = await store.revision();
+      const busy = failRenames(call);
+      try {
+        await expect(store.save(renamed(store), revision)).rejects.toThrow(
+          "fixture file busy",
+        );
+      } finally {
+        busy.mockRestore();
+      }
+      expect(await snapshot(dir)).toEqual(files);
+      expect(memory(store)).toEqual(before);
+      expect(await store.revision()).toBe(revision);
+      await store.save(renamed(store), revision);
+      const reopened = new Store(dir);
+      await reopened.init();
+      expect(reopened.workspace.launches.map((l) => l.group)).toEqual([
+        "Alpha",
+        "Alpha",
+        "Delta",
+        "Delta",
+      ]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+test.each([
+  [1, "workspace.json"],
+  [2, "layout.json"],
+  [3, "registry.yaml"],
+])(
+  "a profile import that fails at write %i (%s) keeps nothing, and the import works once the cause is gone",
+  async (call) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-import-fails-"));
+    const source = await fs.mkdtemp(path.join(os.tmpdir(), "fit-import-src-"));
+    try {
+      const other = new Store(source);
+      await other.init();
+      await other.save(
+        { ...other.workspace, launches: [card(source, "e", "Gamma")] },
+        await other.revision(),
+      );
+      await other.saveLayout({
+        ...other.layout,
+        groupColors: { Gamma: "teal" },
+      });
+      await other.saveRegistry(
+        { ...other.registry, ranges: { sample: { start: 4100, end: 4199 } } },
+        await other.revision(),
+      );
+      const exported = JSON.parse(JSON.stringify(await other.transfer()));
+      const store = await grouped(dir);
+      const files = await snapshot(dir),
+        before = memory(store),
+        revision = await store.revision();
+      const busy = failRenames(call);
+      try {
+        await expect(store.replace(exported)).rejects.toThrow(
+          "fixture file busy",
+        );
+      } finally {
+        busy.mockRestore();
+      }
+      expect(await snapshot(dir)).toEqual(files);
+      expect(memory(store)).toEqual(before);
+      expect(await store.revision()).toBe(revision);
+      await store.replace(exported);
+      const reopened = new Store(dir);
+      await reopened.init();
+      expect(reopened.workspace.launches.map((l) => l.id)).toEqual(["e"]);
+      expect(reopened.layout.groupColors).toEqual({ Gamma: "teal" });
+      expect(reopened.registry).toEqual(other.registry);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(source, { recursive: true, force: true });
+    }
+  },
+);
+test("a save whose temp file cannot be written leaves nothing behind", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-stage-fails-"));
+  try {
+    const store = await grouped(dir);
+    const files = await snapshot(dir),
+      before = memory(store),
+      revision = await store.revision();
+    const real = fs.writeFile;
+    let count = 0;
+    const full = vi
+      .spyOn(fs, "writeFile")
+      .mockImplementation((file, data, options) =>
+        ++count === 2
+          ? Promise.reject(
+              Object.assign(Error("fixture disk full"), { code: "ENOSPC" }),
+            )
+          : real(file, data, options),
+      );
+    try {
+      await expect(store.save(renamed(store), revision)).rejects.toThrow(
+        "fixture disk full",
+      );
+    } finally {
+      full.mockRestore();
+    }
+    expect(await snapshot(dir)).toEqual(files);
+    expect(memory(store)).toEqual(before);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+test("when a file cannot be put back either, its backup is kept and the next save is refused as stale", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fit-double-fault-"));
+  try {
+    const store = await grouped(dir);
+    const prior = await fs.readFile(path.join(dir, "workspace.json"), "utf8"),
+      before = memory(store),
+      revision = await store.revision(),
+      backups = await fs.readdir(path.join(dir, "backups"));
+    // Call 2 replaces layout.json; call 3 puts workspace.json back.
+    const busy = failRenames(2, 3);
+    try {
+      await expect(store.save(renamed(store), revision)).rejects.toThrow(
+        "fixture file busy",
+      );
+    } finally {
+      busy.mockRestore();
+    }
+    expect(memory(store)).toEqual(before);
+    const kept = (await fs.readdir(path.join(dir, "backups"))).filter(
+      (f) => !backups.includes(f),
+    );
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatch(/^workspace\.json\./);
+    expect(await fs.readFile(path.join(dir, "backups", kept[0]), "utf8")).toBe(
+      prior,
+    );
+    expect((await fs.readdir(dir)).filter((f) => f.endsWith(".tmp"))).toEqual(
+      [],
+    );
+    await expect(store.save(renamed(store), revision)).rejects.toThrow(
+      "changed",
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
   }
 });

@@ -29,7 +29,7 @@ Electron integration tests create isolated data directories and disposable liste
 
 ## Code boundaries
 
-- `src/main` owns filesystem state, tool launches and Windows adapters. Saves are serialized, schema checked, backed up and revision checked.
+- `src/main` owns filesystem state, tool launches and Windows adapters. Saves are serialized, schema checked, backed up and revision checked. A save that writes several files replaces all of them or none (`Store.commit`).
 - `src/preload` exposes specific typed operations. The sandboxed local renderer has no Node, arbitrary IPC, filesystem or command API.
 - `src/renderer` has the Launch canvas, conventional Discovered grid, split Ports view and Settings.
 - `resources/windows` contains bounded, hidden helpers for observations, AST import and guarded Stop. Do not execute imported project code.
