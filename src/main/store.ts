@@ -53,8 +53,26 @@ export class Store {
       ["layout.json", LayoutSchema, "layout"],
       ["registry.yaml", RegistrySchema, "registry"],
     ] as const) {
+      let bytes: Buffer;
       try {
-        const text = await fs.readFile(path.join(this.dir, file), "utf8");
+        bytes = await fs.readFile(path.join(this.dir, file));
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT")
+          await this.commit([this.entry(file, this[key])]);
+        else {
+          // No bytes to copy. commit reads a file before it replaces it, so
+          // a save fails while this one cannot be opened.
+          this.warnings.push(
+            `Launchpad could not open ${file}, so it started with a new one. ` +
+              "The file is left as it is, and Launchpad saves nothing over it " +
+              "while it cannot open it.",
+          );
+          await this.log(`${file}: ${String(e)}`);
+        }
+        continue;
+      }
+      try {
+        const text = bytes.toString("utf8");
         const data = parser.parse(
           file.endsWith("yaml") ? YAML.parse(text) : JSON.parse(text),
         );
@@ -62,13 +80,15 @@ export class Store {
         if (key === "layout") this.layout = LayoutSchema.parse(data);
         if (key === "registry") this.registry = validateRegistry(data);
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ENOENT")
-          await this.commit([this.entry(file, this[key])]);
-        else {
-          this.warnings.push(
-            `${file}: ${String(e)}. Original retained; repair it or restore a backup.`,
-          );
-        }
+        // Copied now, so no later save can lose it: layout.json saves keep
+        // no backup of their own.
+        const copy = this.backupPath(file);
+        await fs.writeFile(copy, bytes);
+        this.warnings.push(
+          `Launchpad could not read ${file}, so it started with a new one. ` +
+            `A copy of the file it could not read is kept at ${copy}.`,
+        );
+        await this.log(`${file}: ${String(e)}`);
       }
     }
     this.loadedRevision = await this.revision();
@@ -77,29 +97,39 @@ export class Store {
     return this.serialize(async () => {
       const current = await this.revision();
       if (current === this.loadedRevision) return;
-      try {
-        const workspace = validateWorkspace(
-          JSON.parse(
-            await fs.readFile(path.join(this.dir, "workspace.json"), "utf8"),
-          ),
-        );
-        const registry = validateRegistry(
-          YAML.parse(
-            await fs.readFile(path.join(this.dir, "registry.yaml"), "utf8"),
-          ),
-        );
+      // Each file is checked on its own, so the message can name it. What
+      // the message says a save does is commit's backup, which every writer
+      // of these two files takes.
+      const failures: string[] = [];
+      const read = async <T>(file: string, check: (text: string) => T) => {
+        try {
+          return check(await fs.readFile(path.join(this.dir, file), "utf8"));
+        } catch (e) {
+          failures.push(file);
+          await this.log(`${file} changed outside the app: ${String(e)}`);
+        }
+      };
+      const workspace = await read("workspace.json", (text) =>
+        validateWorkspace(JSON.parse(text)),
+      );
+      const registry = await read("registry.yaml", (text) =>
+        validateRegistry(YAML.parse(text)),
+      );
+      if (workspace && registry) {
         this.workspace = workspace;
         this.registry = registry;
         this.warnings = [];
-      } catch (e) {
-        this.warnings = [
-          "Configuration changed outside the app but is invalid: " +
-            String(e) +
-            ". Original retained.",
-        ];
-      }
+      } else this.warnings = failures.map((file) => this.outsideWarning(file));
       this.loadedRevision = current;
     });
+  }
+  private outsideWarning(file: string) {
+    return (
+      `${file} was changed outside Launchpad, and Launchpad cannot read it. ` +
+      "Launchpad keeps using the settings it had. When you save, Launchpad " +
+      `writes them over ${file} and first keeps a copy of the changed file ` +
+      `in ${path.join(this.dir, "backups")}.`
+    );
   }
   async revision() {
     const parts = await Promise.all(
@@ -108,6 +138,14 @@ export class Store {
       ),
     );
     return createHash("sha256").update(Buffer.concat(parts)).digest("hex");
+  }
+  // Where a copy of a profile file's old bytes is kept.
+  private backupPath(file: string) {
+    return path.join(
+      this.dir,
+      "backups",
+      file + "." + Date.now() + "." + randomUUID() + ".bak",
+    );
   }
   private entry(file: string, data: unknown, backup = true): Entry {
     const text = file.endsWith(".yaml")
@@ -142,11 +180,7 @@ export class Store {
           throw e;
         });
         if (backup && original) {
-          const copy = path.join(
-            this.dir,
-            "backups",
-            file + "." + Date.now() + "." + randomUUID() + ".bak",
-          );
+          const copy = this.backupPath(file);
           backups[i] = copy;
           await fs.writeFile(copy, original);
         }
@@ -183,6 +217,10 @@ export class Store {
       )
     )
       this.loadedRevision = await this.revision();
+    // A save has replaced the file such a warning is about; it no longer holds.
+    this.warnings = this.warnings.filter(
+      (w) => !entries.some((x) => w === this.outsideWarning(x.file)),
+    );
   }
   private serialize<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.queue.then(fn);
