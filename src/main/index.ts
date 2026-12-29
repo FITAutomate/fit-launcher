@@ -29,14 +29,8 @@ import {
 } from "../shared/schema";
 import { discover, folderKey, gitRemote } from "./discovery";
 import { detectEditor, launchAction } from "./launch-actions";
-import {
-  portModel,
-  governed,
-  scanFailure,
-  stopFailure,
-  type Scan,
-} from "./ports";
-import { validateTransfer } from "./profile";
+import { portModel, scanFailure, createStop, type Scan } from "./ports";
+import { createProfileImport } from "./profile";
 import { scanCache } from "./scan-cache";
 import { createGuide } from "./project-guide";
 import { MIN_WINDOW } from "../shared/board-size";
@@ -79,8 +73,6 @@ const resources = () =>
     ? process.resourcesPath
     : path.join(process.cwd(), "resources");
 let scanController: AbortController | undefined;
-let pendingImport: unknown;
-let pendingImportRevision = "";
 const pickedSources = new Set<string>();
 // The Ports page reads Windows through this cache; Stop invalidates it.
 const scans = scanCache(async () => {
@@ -101,6 +93,37 @@ const scans = scanCache(async () => {
     throw e;
   }
 }, 5000);
+// The Electron collaborators are read on each call: win is made later, and
+// the Electron tests replace the dialogs after start-up.
+const stop = createStop({
+  scans,
+  model: (listeners) =>
+    portModel(
+      { state: "read", listeners },
+      store.registry,
+      store.workspace.externalRegistry,
+      process.pid,
+    ),
+  confirm: (options) => dialog.showMessageBox(win, options),
+  runHelper: (args) => windowsHelper(resources(), "stop-port.ps1", args),
+  log: (message) => store.log(message),
+  selfPid: process.pid,
+});
+const profileImport = createProfileImport({
+  pick: () =>
+    dialog.showOpenDialog(win, {
+      properties: ["openFile"],
+      filters: [{ name: "Launchpad profile", extensions: ["json"] }],
+    }),
+  read: (file) => fs.readFile(file, "utf8"),
+  store,
+  disableStartup: () =>
+    app.setLoginItemSettings({
+      openAtLogin: false,
+      path: process.execPath,
+      args: ["--data-dir", dataDir],
+    }),
+});
 async function state(): Promise<AppState> {
   await store.refresh();
   nativeTheme.themeSource = store.workspace.theme;
@@ -391,93 +414,7 @@ else {
                 process.pid,
               );
             }
-            if (op === "stop") {
-              const target = z
-                .object({
-                  port: z.number().int().min(1).max(65535),
-                  address: z.string().max(100),
-                  pid: z.number().int().positive(),
-                  created: z.string().min(1),
-                })
-                .parse(args[0]);
-              // The scan logs the raw error; the page gets plain words.
-              const observed = await scans.read(true).catch((e: unknown) => {
-                throw Error(stopFailure(e, "list"));
-              });
-              const current = observed.find(
-                (x) =>
-                  x.port === target.port &&
-                  x.address === target.address &&
-                  x.pid === target.pid &&
-                  x.created === target.created,
-              );
-              const model = await portModel(
-                { state: "read", listeners: observed },
-                store.registry,
-                store.workspace.externalRegistry,
-                process.pid,
-              );
-              if (!current || !governed(current, model, process.pid))
-                throw Error(
-                  "Owner changed, identity unavailable, or this process is not governed. Inspect again.",
-                );
-              const began = Date.now();
-              const answer = await dialog.showMessageBox(win, {
-                type: "warning",
-                buttons: ["Cancel", "Force stop"],
-                defaultId: 0,
-                cancelId: 0,
-                title: "Stop this process?",
-                message: `Force stop ${current.name} (PID ${current.pid})?`,
-                detail:
-                  "This terminates the process, including these listening ports: " +
-                  observed
-                    .filter((x) => x.pid === current.pid)
-                    .map((x) => x.port)
-                    .filter((v, i, a) => a.indexOf(v) === i)
-                    .join(", "),
-              });
-              if (answer.response !== 1) return false;
-              if (Date.now() - began > 15000)
-                throw Error("Confirmation expired. Inspect and try again.");
-              // The script answers a refusal as { ok: false, message } in
-              // plain words; only a fault or a timeout rejects.
-              const helperAt = Date.now();
-              const about = `PID ${current.pid} on port ${current.port}`;
-              let result: { ok: boolean; message?: string };
-              try {
-                result = await windowsHelper(resources(), "stop-port.ps1", [
-                  "-Port",
-                  String(current.port),
-                  "-Address",
-                  current.address,
-                  "-Owner",
-                  String(current.pid),
-                  "-Created",
-                  current.created,
-                  "-LauncherPid",
-                  String(process.pid),
-                ]);
-              } catch (e) {
-                await store.log(
-                  `Stop ${about} failed after ${Date.now() - helperAt} ms: ${String(e)}`,
-                );
-                throw Error(stopFailure(e, "stop"));
-              } finally {
-                // The page scans again next; it must read Windows, not the cache.
-                scans.invalidate();
-              }
-              if (!result.ok) {
-                await store.log(
-                  `Stop ${about} refused after ${Date.now() - helperAt} ms: ${result.message}`,
-                );
-                throw Error(result.message || stopFailure(null, "stop"));
-              }
-              await store.log(
-                `Stopped ${about} in ${Date.now() - helperAt} ms`,
-              );
-              return true;
-            }
+            if (op === "stop") return await stop(args[0]);
             if (op === "importShortcuts") {
               const source = z.string().parse(args[0]);
               if (!pickedSources.has(source))
@@ -501,36 +438,9 @@ else {
               );
               return true;
             }
-            if (op === "importConfig") {
-              pendingImport = undefined;
-              const chosen = await dialog.showOpenDialog(win, {
-                properties: ["openFile"],
-                filters: [{ name: "Launchpad profile", extensions: ["json"] }],
-              });
-              if (chosen.canceled) return null;
-              const input = JSON.parse(
-                await fs.readFile(chosen.filePaths[0], "utf8"),
-              );
-              const profile = validateTransfer(input);
-              pendingImport = profile;
-              pendingImportRevision = await store.revision();
-              return {
-                summary: `Replace this profile with ${profile.workspace.launches.length} shortcuts, ${profile.workspace.roots.length} scan roots and ${profile.registry.assignments.length} local assignments.\nRoots: ${profile.workspace.roots.map((r) => r.path).join("; ") || "none"}.\nConnected source: ${profile.workspace.externalRegistry || "none"} (disabled after import).\nExisting entries are replaced, not merged. Current data will be backed up. Startup and shell integration start disabled. Review/edit scan roots in Settings after import.`,
-              };
-            }
+            if (op === "importConfig") return await profileImport.preview();
             if (op === "applyImport") {
-              if (!pendingImport)
-                throw Error("Choose and preview a profile first.");
-              if (pendingImportRevision !== (await store.revision()))
-                throw Error("Profile changed. Preview the import again.");
-              const input = pendingImport;
-              pendingImport = undefined;
-              await store.replace(input);
-              app.setLoginItemSettings({
-                openAtLogin: false,
-                path: process.execPath,
-                args: ["--data-dir", dataDir],
-              });
+              await profileImport.apply();
               return await state();
             }
             if (op === "startup") {
