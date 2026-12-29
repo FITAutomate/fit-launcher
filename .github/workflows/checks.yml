@@ -22,6 +22,8 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm test
+      # TEMPORARY (#103): 20 runs of each slow project-guide test. Removed before review.
+      - run: npm run build && npx playwright test tests/project-guide.spec.ts -g "cancel stops|second Esc" --repeat-each=20
       - run: npm run test:electron
       # The README picture, made by tests/docs-picture.spec.ts.
       - if: ${{ !cancelled() }}
