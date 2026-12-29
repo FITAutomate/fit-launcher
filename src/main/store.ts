@@ -35,6 +35,24 @@ function shellScript(workspace: Workspace) {
     "\r\n"
   );
 }
+// On Windows a rename over a file that another program (antivirus, the
+// Search indexer, a sync client) holds open for an instant is refused with
+// one of these codes. Such a rename is tried again after each of these waits
+// (ms): up to 6 attempts and 500 ms of waiting in all. Then, or at once for
+// any other error, the error is thrown as before.
+const LOCKED = new Set(["EPERM", "EACCES", "EBUSY"]);
+const RENAME_WAITS = [20, 40, 80, 160, 200];
+async function replaceFile(from: string, to: string) {
+  for (let i = 0; ; i++) {
+    try {
+      return await fs.rename(from, to);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (i >= RENAME_WAITS.length || !code || !LOCKED.has(code)) throw e;
+      await new Promise((done) => setTimeout(done, RENAME_WAITS[i]));
+    }
+  }
+}
 export class Store {
   workspace = newWorkspace();
   layout = newLayout();
@@ -154,7 +172,8 @@ export class Store {
     return { file, text, backup };
   }
   // Replaces every file of one save, or none. Each text is staged in a temp
-  // file first; then each file is read, backed up and replaced in turn. When
+  // file first; then each file is read, backed up and replaced in turn (each
+  // rename is tried again for a moment when the file is held open). When
   // a step fails, the files already replaced get their old bytes back, the
   // temp files and this commit's backups are removed, and the first error is
   // thrown. Memory and loadedRevision are the callers' to change, after this
@@ -184,7 +203,7 @@ export class Store {
           backups[i] = copy;
           await fs.writeFile(copy, original);
         }
-        await fs.rename(staged[i], location);
+        await replaceFile(staged[i], location);
         replaced.push({ location, original });
       }
     } catch (error) {
@@ -198,7 +217,7 @@ export class Store {
             const temp = location + "." + randomUUID() + ".tmp";
             staged.push(temp);
             await fs.writeFile(temp, original);
-            await fs.rename(temp, location);
+            await replaceFile(temp, location);
           }
         } catch (e) {
           await this.log(
