@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import { MIN_WINDOW } from "../src/shared/board-size";
 
 // Real Git with local test repositories. An isolated Git configuration points
@@ -23,6 +24,18 @@ const exists = (p: string) =>
     () => true,
     () => false,
   );
+// A stop ends when taskkill has ended Git and Windows has let go of the
+// unfinished folder (killTree in src/main/git.ts, download and cancel in
+// src/main/project-guide.ts). The app does not promise that in a fixed time:
+// on a workstation where Windows process queries are slow, one stop took 10 to
+// 14 s. The fixture's holder never lets a download end by itself during a
+// test, so a stop that does nothing still fails at this limit. Two stops at
+// this limit and the end of the test fit in the 60 s test timeout, so a
+// failed wait is reported with its line.
+const STOP_LIMIT = 20_000;
+// How long the end of a test lets the app quit. Quitting waits for a running
+// stop with no limit (before-quit in src/main/index.ts), so the test bounds it.
+const CLOSE_LIMIT = 10_000;
 
 async function fixture(
   name: string,
@@ -69,18 +82,34 @@ async function fixture(
     "refs/heads/main",
   ]);
   const config = path.join(temp, "gitconfig");
+  // Git's shell reads these paths inside double quotes: no backslashes.
+  const sh = (p: string) => JSON.stringify(p.replaceAll("\\", "/"));
+  const hold = path.join(temp, "hold.cjs");
+  const holders = path.join(temp, "holders");
+  if (slow)
+    await fs.writeFile(
+      hold,
+      'require("node:fs").appendFileSync(process.argv[2], process.pid + "\\n");\n' +
+        "setTimeout(() => {}, 120_000);\n",
+    );
   await fs.writeFile(
     config,
     `[url "${pathToFileURL(remote).href}/"]\n\tinsteadOf = ${owner}\n` +
-      // Global configuration is protected, so Git honours this hook. It holds
-      // the download open long enough to cancel it.
-      (slow ? '[uploadpack]\n\tpackObjectsHook = "sleep 60; git"\n' : "") +
+      // Global configuration is protected, so Git honours this hook. Its
+      // holder keeps the download open for longer than a test runs, so only a
+      // stop ends it, and records its process ID so the test can end it.
+      (slow
+        ? `[uploadpack]\n\tpackObjectsHook = ${JSON.stringify(
+            `${sh(process.execPath)} ${sh(hold)} ${sh(holders)} && git`,
+          )}\n`
+        : "") +
       (checkoutFails
         ? '[filter "broken"]\n\tsmudge = false\n\trequired = true\n'
         : ""),
   );
   return {
     temp,
+    holders,
     parent,
     data,
     env: { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1" },
@@ -128,6 +157,46 @@ async function start(
     };
   });
   return { app, page: await app.firstWindow() };
+}
+/**
+ * The end of a test that may leave a download running. It ends the holders
+ * the stop did not reach, gives the app CLOSE_LIMIT to quit and then ends it,
+ * and never throws, so the test's own failure is the one reported.
+ */
+async function end(
+  app: ElectronApplication,
+  f: { temp: string; holders: string },
+) {
+  const endHolders = async () => {
+    const pids = await fs.readFile(f.holders, "utf8").catch(() => "");
+    for (const pid of pids.split("\n").filter(Boolean))
+      try {
+        process.kill(Number(pid));
+      } catch {
+        // Already ended.
+      }
+  };
+  await endHolders();
+  const closed = await Promise.race([
+    app.close().then(
+      () => true,
+      () => true,
+    ),
+    delay(CLOSE_LIMIT, false, { ref: false }),
+  ]);
+  if (!closed) app.process().kill();
+  // A holder that started after the first look.
+  await endHolders();
+  // The tests check the download folder themselves; a temp folder Windows
+  // still holds must not replace the test's own failure.
+  await fs
+    .rm(f.temp, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 200,
+    })
+    .catch(() => {});
 }
 const opened = (app: ElectronApplication) =>
   app.evaluate(() => Reflect.get(globalThis, "opened") as string[]);
@@ -478,6 +547,7 @@ test("cancel stops the download and removes only its unfinished folder; closing 
     await guide.getByRole("button", { name: "Cancel" }).click();
     await expect(guide.getByRole("alert")).toContainText(
       "The download was cancelled",
+      { timeout: STOP_LIMIT },
     );
     // A screen reader heard that the download was stopping.
     await expect(guide.getByRole("status")).toHaveText(
@@ -489,13 +559,15 @@ test("cancel stops the download and removes only its unfinished folder; closing 
     await guide.getByRole("button", { name: "Download again" }).click();
     await expect.poll(() => exists(target)).toBe(true);
     await guide.getByRole("button", { name: "Close dialog" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect.poll(() => exists(target), { timeout: 15000 }).toBe(false);
+    // The guide closes only once the unfinished folder is removed.
+    await expect(page.getByRole("dialog")).toHaveCount(0, {
+      timeout: STOP_LIMIT,
+    });
+    expect(await exists(target)).toBe(false);
     expect(asked).toHaveLength(3);
     expect(await launches(f.data)).toEqual([]);
   } finally {
-    await app.close();
-    await fs.rm(f.temp, { recursive: true, force: true });
+    await end(app, f);
   }
 });
 
@@ -524,7 +596,9 @@ test("a second Esc while the download is stopping leaves the guide open, and it 
     // Chromium may close a dialog natively on a repeated Esc; the guide's
     // dialog is never left closed while it is still on the page.
     await expect(page.locator("dialog:not([open])")).toHaveCount(0);
-    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15000 });
+    await expect(page.getByRole("dialog")).toHaveCount(0, {
+      timeout: STOP_LIMIT,
+    });
     expect(await exists(target)).toBe(false);
     expect(asked).toHaveLength(1);
     expect(await launches(f.data)).toEqual([]);
@@ -539,7 +613,6 @@ test("a second Esc while the download is stopping leaves the guide open, and it 
         .getByRole("heading", { name: "Get a project from GitHub" }),
     ).toBeVisible();
   } finally {
-    await app.close();
-    await fs.rm(f.temp, { recursive: true, force: true });
+    await end(app, f);
   }
 });
