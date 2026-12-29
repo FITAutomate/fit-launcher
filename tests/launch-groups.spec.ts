@@ -9,6 +9,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { MIN_WINDOW } from "../src/shared/board-size";
+import { inner, resize, smallestWindow } from "./smallest-window";
 
 type Card = { id: string; label: string; group: string };
 const CARDS: Card[] = [
@@ -976,20 +977,15 @@ for (const [width, height] of [
     const dir = await profile("strip-boxes");
     const { app, page } = await open(dir);
     try {
-      await app.evaluate(
-        ({ BrowserWindow }, [w, h]) =>
-          BrowserWindow.getAllWindows()[0].setContentSize(w, h),
-        [width, height],
-      );
-      await expect
-        .poll(() =>
-          page.evaluate(() => [window.innerWidth, window.innerHeight]),
-        )
-        .toEqual([width, height]);
+      const narrow = width === MIN_WINDOW.width;
+      if (narrow) await smallestWindow(app, page);
+      else {
+        await resize(app, width, height);
+        await expect.poll(() => inner(page)).toEqual([width, height]);
+      }
       await expect(page.locator(".launch-group-header")).toHaveCount(3);
       // Wide, the last card, whose group the drag empties; at the smallest
       // size, the second card on screen.
-      const narrow = width === MIN_WINDOW.width;
       if (narrow)
         await expect(page.locator(".repo-card.short").first()).toBeVisible();
       const id = narrow ? (await shownOrder(page))[1] : "e";

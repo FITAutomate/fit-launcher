@@ -2,7 +2,6 @@ import {
   test,
   expect,
   _electron as electron,
-  type ElectronApplication,
   type Locator,
   type Page,
 } from "@playwright/test";
@@ -11,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { MIN_WINDOW } from "../src/shared/board-size";
+import { inner, resize, smallestWindow } from "./smallest-window";
 
 const base = 47210,
   far = 47530;
@@ -128,14 +128,6 @@ async function start() {
     throw e;
   }
 }
-const resize = (app: ElectronApplication, width: number, height: number) =>
-  app.evaluate(
-    ({ BrowserWindow }, [w, h]) =>
-      BrowserWindow.getAllWindows()[0].setContentSize(w, h),
-    [width, height],
-  );
-const inner = (page: Page) =>
-  page.evaluate(() => [window.innerWidth, window.innerHeight]);
 const region = (page: Page, name: string) =>
   page.getByRole("region", { name, exact: true });
 const head = (range: Locator) => range.locator(".ports-range-head button");
@@ -366,15 +358,19 @@ test("the ranges fit the smallest and a wide window, in light and in dark", asyn
         [1400, 900],
       ]) {
         const narrow = width === MIN_WINDOW.width;
-        await resize(app, narrow ? 1 : width, narrow ? 1 : height);
-        await expect.poll(() => inner(page)).toEqual([width, height]);
+        let right = width;
+        if (narrow) right = (await smallestWindow(app, page)).width;
+        else {
+          await resize(app, width, height);
+          await expect.poll(() => inner(page)).toEqual([width, height]);
+        }
         await expect.poll(() => headerProblems(page)).toEqual([]);
         for (const name of ["Legend", "Refresh"]) {
           const button = page.getByRole("button", { name, exact: true });
           await button.scrollIntoViewIfNeeded();
           await expect(button).toBeInViewport();
           const box = (await button.boundingBox())!;
-          expect(box.x + box.width).toBeLessThanOrEqual(width);
+          expect(box.x + box.width).toBeLessThanOrEqual(right);
         }
         if (narrow)
           await expect(local.locator(".ports-range-registry")).toBeHidden();

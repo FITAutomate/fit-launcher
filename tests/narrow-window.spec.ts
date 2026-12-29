@@ -2,7 +2,6 @@ import {
   test,
   expect,
   _electron as electron,
-  type ElectronApplication,
   type Locator,
   type Page,
 } from "@playwright/test";
@@ -10,6 +9,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { MIN_WINDOW } from "../src/shared/board-size";
+import { resize, smallestWindow } from "./smallest-window";
 
 /**
  * A fictional profile of three groups. "Beta one" points at a folder that is
@@ -36,18 +36,9 @@ async function start() {
   const app = await electron.launch({ args: [".", "--data-dir", dir] });
   const page = await app.firstWindow();
   await expect(page.locator(".repo-card").first()).toBeVisible();
-  await resize(app, 1, 1);
-  await expect
-    .poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight]))
-    .toEqual([MIN_WINDOW.width, MIN_WINDOW.height]);
-  return { app, page, dir };
+  const size = await smallestWindow(app, page);
+  return { app, page, dir, size };
 }
-const resize = (app: ElectronApplication, width: number, height: number) =>
-  app.evaluate(
-    ({ BrowserWindow }, [w, h]) =>
-      BrowserWindow.getAllWindows()[0].setContentSize(w, h),
-    [width, height],
-  );
 const card = (page: Page, id: string) =>
   page.locator(`.react-flow__node-repo[data-id="${id}"] .repo-card`);
 const toggle = (page: Page, title: string) =>
@@ -66,14 +57,9 @@ const meets = (a: Box, b: Box) =>
   b.y < a.y + a.height;
 
 test("the smallest window shows the header, a group header and two short cards in full", async () => {
-  const { app, page, dir } = await start();
+  const { app, page, dir, size } = await start();
   try {
-    const window = {
-      x: 0,
-      y: 0,
-      width: MIN_WINDOW.width,
-      height: MIN_WINDOW.height,
-    };
+    const window = { x: 0, y: 0, ...size };
     const flow = await box(page.locator(".react-flow"));
     expect(inside(await box(page.getByRole("banner")), window)).toBe(true);
     expect(
