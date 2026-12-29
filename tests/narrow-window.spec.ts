@@ -44,6 +44,27 @@ const card = (page: Page, id: string) =>
 const toggle = (page: Page, title: string) =>
   page.getByRole("button", { name: `Details for ${title}`, exact: true });
 const box = async (locator: Locator) => (await locator.boundingBox())!;
+/**
+ * The positions the app has stored. Asked of the app, not read from
+ * layout.json: on Windows a save cannot replace that file while the test
+ * holds it open, and such a save is not tried again.
+ */
+const stored = async (page: Page) =>
+  (await page.evaluate(() => window.launcher.state())).layout.positions;
+/** Waits until the board shows one column: four cards at one x, all short. */
+const oneColumn = (page: Page) =>
+  expect
+    .poll(() =>
+      page.locator(".react-flow__node-repo").evaluateAll((nodes) => {
+        const xs = nodes.map((n) => Math.round(n.getBoundingClientRect().x));
+        return (
+          nodes.length === 4 &&
+          xs.every((x) => x === xs[0]) &&
+          nodes.every((n) => n.querySelector(".repo-card.short"))
+        );
+      }),
+    )
+    .toBe(true);
 type Box = { x: number; y: number; width: number; height: number };
 const inside = (inner: Box, outer: Box) =>
   inner.x >= outer.x - 0.5 &&
@@ -59,6 +80,7 @@ const meets = (a: Box, b: Box) =>
 test("the smallest window shows the header, a group header and two short cards in full", async () => {
   const { app, page, dir, size } = await start();
   try {
+    await oneColumn(page);
     const window = { x: 0, y: 0, ...size };
     const flow = await box(page.locator(".react-flow"));
     expect(inside(await box(page.getByRole("banner")), window)).toBe(true);
@@ -90,20 +112,16 @@ test("the smallest window shows the header, a group header and two short cards i
 
 test("a short card opens in place to the full card from the keyboard, Edit works there, and it closes again; nothing is stored", async () => {
   const { app, page, dir } = await start();
-  const layoutFile = path.join(dir, "layout.json");
   try {
     // The layout of the wide window is stored first; wait for the one column
     // of the smallest window, so what follows is measured against it.
-    const stored = async (): Promise<Record<string, { x: number }>> =>
-      JSON.parse(await fs.readFile(layoutFile, "utf8").catch(() => "{}"))
-        .positions ?? {};
     await expect
       .poll(async () => {
-        const positions = Object.values(await stored());
+        const positions = Object.values(await stored(page));
         return positions.length === 4 && positions.every((p) => p.x === 0);
       })
       .toBe(true);
-    const before = await stored();
+    const before = await stored(page);
     const details = toggle(page, "Alpha one");
     await expect(details).toHaveAttribute("aria-expanded", "false");
     await details.focus();
@@ -131,9 +149,7 @@ test("a short card opens in place to the full card from the keyboard, Edit works
       path: `test-results/narrow-window-${MIN_WINDOW.width}-open.png`,
     });
     // Opening a card writes no position.
-    expect(JSON.parse(await fs.readFile(layoutFile, "utf8")).positions).toEqual(
-      before,
-    );
+    expect(await stored(page)).toEqual(before);
 
     await opened.getByRole("button", { name: "Edit", exact: true }).click();
     const dialog = page.getByRole("dialog");
