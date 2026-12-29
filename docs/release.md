@@ -13,6 +13,10 @@ The `Windows checks` workflow repeats the build on pull requests with read-only 
 
 Temporary `windows-preview` CI ZIPs and checksums expire after 14 days. This does not change log retention or expire ZIPs attached to GitHub Releases.
 
+## Test a build before a release
+
+Published release assets contain the code from their tag. To test newer work before a release, use the clean ZIP under `out/` from a tested build, or the `windows-preview` ZIP of a Windows checks run. Do not zip an existing installation, because it holds personal data.
+
 ## Validate the actual download
 
 Download the draft assets with GitHub CLI. Verify:

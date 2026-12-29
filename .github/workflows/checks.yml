@@ -23,6 +23,14 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:electron
+      # The README picture, made by tests/docs-picture.spec.ts.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: launchpad-picture
+          retention-days: 14
+          path: test-results/launchpad.png
+          if-no-files-found: warn
       - run: npm run make
       - run: npm run test:portable
       - run: npm run audit:release
