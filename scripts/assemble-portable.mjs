@@ -15,7 +15,7 @@ await fs.writeFile(
   pkg.productName +
     " " +
     pkg.version +
-    "\r\n\r\nExtract this whole folder. Open app\\FIT Launcher.exe.\r\nThe app creates a sibling data folder. Update only app; keep data.\r\nNo Node, Git, npm or administrator installer is required.\r\nThis preview is unsigned. Follow your Windows security policy.\r\nSource: https://github.com/FITAutomate/fit-launcher\r\n",
+    '\r\n\r\nExtract this whole folder. Open app\\FIT Launcher.exe.\r\nThe app creates a sibling data folder. Update only app; keep data.\r\nNo Node, Git, npm or administrator installer is required.\r\nThis preview is unsigned. Follow your Windows security policy.\r\nIf Windows shows "Windows protected your PC", click "More info", then "Run anyway".\r\nSource: https://github.com/FITAutomate/fit-launcher\r\n',
 );
 const zip = new AdmZip();
 zip.addLocalFolder(path.join(target, "app"), "FIT Launcher/app");

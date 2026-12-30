@@ -13,7 +13,7 @@ Launchpad puts your project folders on one board in a Windows window. A card ope
 
 It needs Windows x64 and nothing else: no install and no administrator rights. Git is needed only to get a project from GitHub.
 
-The preview is not signed, so Windows may warn before it starts, and a managed computer may block it.
+The preview is not signed, so Windows may warn before it starts, and a managed computer may block it. If Windows shows the window "Windows protected your PC", click "More info", then "Run anyway".
 
 [How to use Launchpad](docs/using-launchpad.md) · [Build or contribute](#build-or-contribute)
 
